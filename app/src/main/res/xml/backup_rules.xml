@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LafdaDrive - GPL-3.0-or-later. See LICENSE in the repository root.
+  The database is SQLCipher-encrypted and attachments are private app
+  data; neither is included in cloud backups.
+-->
+<full-backup-content>
+    <exclude domain="database" path="lafdadrive.db" />
+    <exclude domain="file" path="attachments" />
+    <exclude domain="file" path="photos" />
+    <exclude domain="sharedpref" path="lafdadrive_secure.xml" />
+</full-backup-content>

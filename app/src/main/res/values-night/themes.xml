@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LafdaDrive - GPL-3.0-or-later. See LICENSE in the repository root. -->
+<resources>
+    <!--
+      Night variant of the Compose host theme. The system status bar
+      icons must be light when the window background is dark.
+    -->
+    <style name="Theme.LafdaDrive" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
