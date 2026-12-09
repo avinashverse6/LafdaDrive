@@ -1,0 +1,58 @@
+/*
+ * LafdaDrive - personal offline organiser for online drama/disputes.
+ * Copyright (C) 2026 Avinash
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package io.github.avinashverse6.lafdadrive.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** Kind of evidence attached to a Lafda. Stored as its [name]. */
+enum class AttachmentType {
+    SCREENSHOT,
+    VOICE,
+    VIDEO,
+    LINK,
+    NOTE
+}
+
+/**
+ * One piece of evidence on a Lafda.
+ *
+ * File-backed types (SCREENSHOT, VOICE, VIDEO) keep an absolute
+ * [filePath] inside private app storage and a [sha256] hex digest
+ * computed when the file was added; the digest is used to detect
+ * duplicates. LINK and NOTE have no file and an empty [sha256].
+ */
+@Entity(
+    tableName = "attachments",
+    indices = [Index("lafdaId"), Index("sha256")]
+)
+data class Attachment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val lafdaId: Long,
+    val type: AttachmentType,
+    val filePath: String? = null,
+    val caption: String = "",
+    val sha256: String = "",
+    val linkUrl: String? = null,
+    val noteText: String? = null,
+    val mimeType: String? = null,
+    val sizeBytes: Long = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)

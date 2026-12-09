@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LafdaDrive - GPL-3.0-or-later. See LICENSE in the repository root. -->
+<resources>
+    <!--
+      Base theme for the Compose UI. Material 3 colours are provided by
+      LafdaDriveTheme in code; this only removes the action bar and keeps
+      the system window chrome neutral.
+    -->
+    <style name="Theme.LafdaDrive" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
