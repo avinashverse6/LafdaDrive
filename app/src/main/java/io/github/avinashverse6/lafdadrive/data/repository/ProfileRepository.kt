@@ -25,6 +25,7 @@ import io.github.avinashverse6.lafdadrive.data.local.dao.CrossRefDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.ProfileDao
 import io.github.avinashverse6.lafdadrive.data.local.entity.Lafda
 import io.github.avinashverse6.lafdadrive.data.local.entity.Profile
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -50,7 +51,28 @@ class ProfileRepository @Inject constructor(
 
     suspend fun create(profile: Profile): Long = profileDao.insert(profile)
 
-    suspend fun update(profile: Profile) = profileDao.update(profile)
+    suspend fun update(profile: Profile) {
+        val previous = profileDao.getById(profile.id)
+        profileDao.update(profile)
+        // The folder name carries the name, so a rename moves the folder
+        // and every stored path has to follow it.
+        if (previous != null && previous.name != profile.name) {
+            val moved = withContext(Dispatchers.IO) {
+                storage.renameOwnerFolder(
+                    oldOwner = StorageOwner.Profile(profile.id, previous.name),
+                    newOwner = StorageOwner.Profile(profile.id, profile.name)
+                )
+            }
+            if (moved != null) {
+                val (from, to) = moved
+                attachmentDao.getForProfile(profile.id).forEach { attachment ->
+                    val path = attachment.filePath ?: return@forEach
+                    if (!path.startsWith(from + File.separator)) return@forEach
+                    attachmentDao.updateFilePath(path, to + path.removePrefix(from))
+                }
+            }
+        }
+    }
 
     /**
      * Deletes the profile, its photo, any audio attached to it and all

@@ -67,4 +67,8 @@ interface AttachmentDao {
 
     @Query("DELETE FROM attachments WHERE lafdaId = :lafdaId")
     suspend fun deleteForLafda(lafdaId: Long)
+
+    /** Rewrites one stored path after its owner's folder was renamed. */
+    @Query("UPDATE attachments SET filePath = :newPath WHERE filePath = :oldPath")
+    suspend fun updateFilePath(oldPath: String, newPath: String)
 }

@@ -83,20 +83,35 @@ class AttachmentStorage @Inject constructor(
         val existing = root.listFiles()?.firstOrNull {
             it.isDirectory && StoragePaths.folderBelongsTo(it.name, owner.id)
         }
+        // Never rename here: stored absolute paths point into the existing
+        // folder. Renames are handled explicitly by [renameOwnerFolder],
+        // which also rewrites those paths.
         return when {
-            existing != null -> {
-                // Cosmetic rename only when it is safe to do so; never
-                // let a failed rename lose the folder.
-                if (existing.name != wanted.name) {
-                    val renamed = runCatching { existing.renameTo(wanted) }.getOrDefault(false)
-                    if (renamed) wanted else existing
-                } else {
-                    existing
-                }
-            }
+            existing != null -> existing
             create -> wanted.apply { mkdirs() }
             else -> wanted
         }
+    }
+
+    /**
+     * Renames the owner's folder after its title or name changed, so the
+     * cosmetic part of the folder name keeps up.
+     *
+     * Returns the old and new absolute folder paths so the caller can
+     * rewrite stored attachment paths, or `null` when nothing moved
+     * (no folder yet, same folder, or the rename failed and the folder was
+     * left where it was).
+     */
+    fun renameOwnerFolder(oldOwner: StorageOwner, newOwner: StorageOwner): Pair<String, String>? {
+        if (oldOwner.id != newOwner.id) return null
+        val root = rootFor(newOwner)
+        val existing = root.listFiles()?.firstOrNull {
+            it.isDirectory && StoragePaths.folderBelongsTo(it.name, oldOwner.id)
+        } ?: return null
+        val wanted = File(root, StoragePaths.ownerFolderName(newOwner))
+        if (existing.name == wanted.name) return null
+        val renamed = runCatching { existing.renameTo(wanted) }.getOrDefault(false)
+        return if (renamed) existing.absolutePath to wanted.absolutePath else null
     }
 
     /** The type sub-folder for [type], creating it if needed. */
