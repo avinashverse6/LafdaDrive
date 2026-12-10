@@ -38,6 +38,13 @@ at rest and the app can be protected with a PIN or biometrics.
 - **Optional "record via mic"** — speakerphone capture as a foreground
   service with an ongoing notification. Quality is **not guaranteed**;
   this is not call-audio capture.
+- **Per-record folders** — every attachment is filed under a folder for
+  its record, with one sub-folder per type, so the app's storage is
+  browsable and exportable (see [Storage layout](#storage-layout)).
+- **Folder view & filters** — detail screens have filter chips (All,
+  Screenshots, Videos, Voice notes, Call recordings, Links) with counts.
+- **Export** — pick any folder with the Storage Access Framework and the
+  whole structure is copied there, with a warning first.
 - **Integrity & duplicates** — every file attachment is hashed with
   **SHA-256** when added; duplicates are detected and skipped.
 - **PIN lock** — the PIN is never stored. It is hashed with
@@ -82,6 +89,61 @@ The notice is shown once, before the first use, and it is never skipped
 silently: declining it returns you to the previous screen and nothing is
 recorded.
 
+## Storage layout
+
+All files live in app-private storage, in a folder per record with a
+sub-folder per type:
+
+```
+files/lafdas/<lafdaId>_<safe-title>/
+    screenshots/  videos/  voice_notes/  call_recordings/  links/
+files/profiles/<profileId>_<safe-name>/
+    screenshots/  videos/  voice_notes/  call_recordings/  links/
+```
+
+- Folders are created automatically on first use.
+- The **id is what identifies** a folder; the title is cosmetic. Renaming
+  a Lafda or Profile renames the folder in place (matched by the `id_`
+  prefix), and nothing drops out of the database if that rename fails.
+- Titles are sanitised to `[a-z0-9-_]`, which removes `/`, `\`, `..` and
+  control characters, so a crafted title cannot escape the storage root.
+- Every new attachment - picker, share sheet, call-recording import and
+  mic recording - is routed into the matching sub-folder by type.
+
+**Links are not files.** They stay canonical in the database; a small
+`.txt` (URL, title, date) is also written into `links/` so an exported
+folder is still readable without the app.
+
+## Importing existing files (v2 -> v3)
+
+Upgrading from the old flat `files/attachments/` layout moves every file
+into the new folders inside the Room migration:
+
+1. the file is moved to its record/type folder,
+2. its SHA-256 is recomputed **at the destination** and compared with the
+   digest stored in the database,
+3. the row's path is updated **only if the digests match**.
+
+If anything fails - the source is missing, the digest differs, the move
+errors - the old file is kept and the row keeps its old path. The legacy
+folder is deleted only once it is empty. The migration is idempotent and
+is covered by tests in `Migration2to3Test`.
+
+## Export
+
+"Export" on a Lafda or Profile detail screen copies the same folder
+structure to a destination you choose with the Storage Access Framework.
+A confirmation is shown **first**, because exported copies are plain
+files outside app-private storage:
+
+- not protected by the PIN/biometric lock,
+- not encrypted,
+- readable by any app with access to that folder,
+- possibly included in device or cloud backups.
+
+Every exported file is read back and its SHA-256 compared with the
+source, so a silently truncated copy is reported rather than trusted.
+
 ## Tech stack
 
 - Kotlin, Jetpack Compose, Material 3
@@ -89,6 +151,7 @@ recorded.
 - Room + SQLCipher (encrypted local database)
 - EncryptedSharedPreferences, BiometricPrompt
 - Storage Access Framework + DocumentFile (read-only folder access)
+- Room migrations that move files, verified by SHA-256
 - AndroidX MediaMetadataRetriever for audio duration
 - min SDK 26, target/compile SDK 34
 
@@ -101,7 +164,12 @@ app/src/main/java/io/github/avinashverse6/lafdadrive/
 ├── ShareActivity.kt          # share-sheet target
 ├── di/AppModule.kt           # Hilt: prefs, SQLCipher DB, DAOs
 ├── data/
-│   ├── FileStore.kt          # private file storage (attachments/photos)
+│   ├── storage/              # per-record folders, migration, export
+│   │   ├── StoragePaths.kt   # folder names + path-traversal safety
+│   │   ├── AttachmentStorage.kt # creates and writes the folder tree
+│   │   ├── FolderExporter.kt # SAF export with SHA-256 verification
+│   │   ├── Migrations.kt     # v2 -> v3 file move + schema migrations
+│   │   └── LinkFileContent.kt# .txt mirror of each link
 │   ├── AudioSourceStore.kt   # persisted SAF folder grant (read-only)
 │   ├── CallRecordingScanner.kt # lists audio in the granted folder
 │   ├── local/                # Room entities, DAOs, AppDatabase, converters
@@ -116,6 +184,7 @@ app/src/main/java/io/github/avinashverse6/lafdadrive/
     ├── lafda/                # list, detail (timeline), add/edit
     ├── profile/              # list, detail, add/edit
     ├── recording/            # call-recording importer + consent notice
+    ├── export/               # export confirmation + view model
     ├── share/                # share-target picker
     └── components/           # attachment item (image/video/audio/link/note)
 ```
