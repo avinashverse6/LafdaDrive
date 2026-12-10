@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
 import io.github.avinashverse6.lafdadrive.data.local.entity.AttachmentType
+import io.github.avinashverse6.lafdadrive.util.AudioMeta
 import io.github.avinashverse6.lafdadrive.util.rememberSampledBitmap
 
 /**

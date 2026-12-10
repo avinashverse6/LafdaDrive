@@ -18,14 +18,26 @@ at rest and the app can be protected with a PIN or biometrics.
   summary and tags.
 - **Profiles** — name, nickname, social-media link and photo for each
   person involved. Profiles and lafdass are linked many-to-many.
-- **Attachments** — screenshots/photos, videos, voice notes, links and
+- **Attachments** — screenshots/photos, videos, audio, links and
   plain notes, shown in a **date-wise timeline** on the Lafda detail
   screen.
 - **Search & tags** — full-text search over title/summary/tags plus
   tag filter chips.
-- **Share-sheet target** — share images, videos or links from any app
-  straight into a Lafda ("Add to LafdaDrive").
-- **In-app voice recording** — record voice notes with the microphone.
+- **Share-sheet target** — share images, videos, **audio** (e.g. a
+  WhatsApp voice note) or links from any app straight into a Lafda
+  ("Add to LafdaDrive").
+- **Import audio** — pick any audio file with the system file picker
+  (`audio/*`) and attach it to a Lafda. It is copied into private
+  storage, SHA-256 hashed, deduplicated, and plays back in the timeline
+  with its name and duration.
+- **Import call recordings** — grant your dialer's recordings folder
+  **once** through the Storage Access Framework. LafdaDrive lists the
+  audio files in it, newest first, with name, date, duration and size,
+  and attaches one to a chosen **Lafda or Profile** with a single tap.
+  Read-only: originals are never moved, renamed or deleted.
+- **Optional "record via mic"** — speakerphone capture as a foreground
+  service with an ongoing notification. Quality is **not guaranteed**;
+  this is not call-audio capture.
 - **Integrity & duplicates** — every file attachment is hashed with
   **SHA-256** when added; duplicates are detected and skipped.
 - **PIN lock** — the PIN is never stored. It is hashed with
@@ -36,12 +48,46 @@ at rest and the app can be protected with a PIN or biometrics.
   passphrase is generated randomly and stored in EncryptedSharedPreferences
   (Android Keystore-backed).
 
+## Recording: what it can and cannot do
+
+LafdaDrive has **no** accessibility service, **no** call-audio capture
+hack, and requests **no** `READ_PHONE_STATE`, `READ_CALL_LOG` or any call
+log permission.
+
+Instead:
+
+| Method | How it works |
+| --- | --- |
+| Import audio | System file picker, `audio/*`. Any audio file from anywhere. |
+| Import call recordings | One SAF folder grant. Files are read from that folder only. |
+| Record via mic | Foreground service recording what the microphone hears on speakerphone. |
+
+Normal Android apps **cannot** capture the call uplink audio. "Mic mode"
+records the microphone while you are on speakerphone, so the other
+person's voice is picked up through the air and quality depends on the
+device, the room and the call volume.
+
+### Consent notice
+
+Before any call-recording feature can be used, a **one-time notice** is
+shown and must be accepted. It states plainly that:
+
+- recording someone without their knowledge or consent is illegal in
+  many countries and may be a criminal offence;
+- LafdaDrive never starts recording on its own;
+- the feature is for personal records only, and only where recording is
+  lawful for you.
+
+The notice can be re-read at any time; it is never silently skipped.
+
 ## Tech stack
 
 - Kotlin, Jetpack Compose, Material 3
 - MVVM + Hilt (dependency injection)
 - Room + SQLCipher (encrypted local database)
 - EncryptedSharedPreferences, BiometricPrompt
+- Storage Access Framework + DocumentFile (read-only folder access)
+- AndroidX MediaMetadataRetriever for audio duration
 - min SDK 26, target/compile SDK 34
 
 ## Project structure
@@ -54,8 +100,11 @@ app/src/main/java/io/github/avinashverse6/lafdadrive/
 ├── di/AppModule.kt           # Hilt: prefs, SQLCipher DB, DAOs
 ├── data/
 │   ├── FileStore.kt          # private file storage (attachments/photos)
+│   ├── AudioSourceStore.kt   # persisted SAF folder grant (read-only)
+│   ├── CallRecordingScanner.kt # lists audio in the granted folder
 │   ├── local/                # Room entities, DAOs, AppDatabase, converters
 │   └── repository/           # Lafda / Profile / Attachment repositories
+├── recording/                # mic foreground service + consent gate
 ├── security/PinManager.kt    # PBKDF2 PIN hashing & verification
 ├── util/                     # SHA-256, tags, dates, image loading
 └── ui/
@@ -64,8 +113,9 @@ app/src/main/java/io/github/avinashverse6/lafdadrive/
     ├── lock/                 # PIN / biometric lock screen
     ├── lafda/                # list, detail (timeline), add/edit
     ├── profile/              # list, detail, add/edit
+    ├── recording/            # call-recording importer + consent notice
     ├── share/                # share-target picker
-    └── components/           # attachment item, voice recorder
+    └── components/           # attachment item (image/video/audio/link/note)
 ```
 
 ## Build steps
