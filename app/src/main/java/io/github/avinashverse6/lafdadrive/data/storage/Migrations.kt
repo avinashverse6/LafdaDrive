@@ -75,20 +75,27 @@ object Migrations {
      * because their path no longer sits under `attachments/`.
      */
     internal fun moveFilesIntoOwnerFolders(db: SupportSQLiteDatabase, filesRoot: File) {
+        runMove(SupportSqlExecutor(db), filesRoot)
+    }
+
+    /**
+     * The actual move, written against [SqlExecutor] so it can be unit
+     * tested with a plain android.database.sqlite.SQLiteDatabase (the
+     * AndroidX Framework wrapper class is internal to its library).
+     */
+    internal fun moveFiles(db: SqlExecutor, filesRoot: File) = runMove(db, filesRoot)
+
+    private fun runMove(db: SqlExecutor, filesRoot: File) {
         val legacyDir = File(filesRoot, LEGACY_FOLDER)
 
         // Owner titles are needed for the cosmetic part of the folder name.
         val lafdaTitles = mutableMapOf<Long, String>()
-        db.query("SELECT id, title FROM lafdass").use { cursor ->
-            while (cursor.moveToNext()) {
-                lafdaTitles[cursor.getLong(0)] = cursor.getString(1) ?: ""
-            }
+        db.rows("SELECT id, title FROM lafdass") { cursor ->
+            lafdaTitles[cursor.getLong(0)] = cursor.getString(1) ?: ""
         }
         val profileNames = mutableMapOf<Long, String>()
-        db.query("SELECT id, name FROM profiles").use { cursor ->
-            while (cursor.moveToNext()) {
-                profileNames[cursor.getLong(0)] = cursor.getString(1) ?: ""
-            }
+        db.rows("SELECT id, name FROM profiles") { cursor ->
+            profileNames[cursor.getLong(0)] = cursor.getString(1) ?: ""
         }
 
         data class Row(
@@ -103,11 +110,10 @@ object Migrations {
         )
 
         val rows = mutableListOf<Row>()
-        db.query(
+        db.rows(
             "SELECT id, lafdaId, profileId, type, filePath, sha256, displayName, caption " +
                 "FROM attachments"
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
+        ) { cursor ->
                 rows += Row(
                     id = cursor.getLong(0),
                     lafdaId = cursor.getLong(1),
@@ -118,7 +124,6 @@ object Migrations {
                     displayName = if (cursor.isNull(6)) null else cursor.getString(6),
                     caption = cursor.getString(7) ?: ""
                 )
-            }
         }
 
         for (row in rows) {
@@ -240,8 +245,8 @@ object Migrations {
         return true
     }
 
-    private fun updatePath(db: SupportSQLiteDatabase, id: Long, newPath: String) {
-        db.execSQL("UPDATE attachments SET filePath = ? WHERE id = ?", arrayOf(newPath, id))
+    private fun updatePath(db: SqlExecutor, id: Long, newPath: String) {
+        db.exec("UPDATE attachments SET filePath = ? WHERE id = ?", arrayOf(newPath, id))
     }
 
     private fun isInside(file: File, dir: File): Boolean = runCatching {

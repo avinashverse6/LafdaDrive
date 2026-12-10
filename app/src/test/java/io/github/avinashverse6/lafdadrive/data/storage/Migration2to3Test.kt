@@ -19,8 +19,6 @@
 package io.github.avinashverse6.lafdadrive.data.storage
 
 import android.database.sqlite.SQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteDatabase
-import androidx.sqlite.db.framework.FrameworkSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import io.github.avinashverse6.lafdadrive.util.Hashing
 import java.io.File
@@ -48,7 +46,7 @@ class Migration2to3Test {
     private lateinit var filesRoot: File
     private lateinit var legacyDir: File
     private lateinit var raw: SQLiteDatabase
-    private lateinit var db: SupportSQLiteDatabase
+    private lateinit var db: FrameworkSqlExecutor
 
     @Before
     fun setUp() {
@@ -56,7 +54,7 @@ class Migration2to3Test {
         filesRoot = File(context.cacheDir, "migration-test-${System.nanoTime()}").apply { mkdirs() }
         legacyDir = File(filesRoot, Migrations.LEGACY_FOLDER).apply { mkdirs() }
         raw = SQLiteDatabase.create(null)
-        db = FrameworkSQLiteDatabase.wrap(raw)
+        db = FrameworkSqlExecutor(raw)
         createSchema()
     }
 
@@ -68,13 +66,13 @@ class Migration2to3Test {
 
     /** Mirrors the v2 shape of the tables the migration reads. */
     private fun createSchema() {
-        db.execSQL(
+        raw.execSQL(
             "CREATE TABLE lafdass (id INTEGER PRIMARY KEY, title TEXT NOT NULL)"
         )
-        db.execSQL(
+        raw.execSQL(
             "CREATE TABLE profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
         )
-        db.execSQL(
+        raw.execSQL(
             """
             CREATE TABLE attachments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,7 +127,7 @@ class Migration2to3Test {
         sha: String,
         profileId: Long? = null
     ) {
-        db.execSQL(
+        raw.execSQL(
             "INSERT INTO attachments " +
                 "(id, lafdaId, type, filePath, caption, sha256, sizeBytes, profileId, " +
                 "displayName, durationMs, createdAt) " +
@@ -139,42 +137,32 @@ class Migration2to3Test {
     }
 
     private fun pathOf(id: Long): String? {
-        // SupportSQLiteDatabase.rawQuery returns a Cursor, which is not
-        // Closeable, so it is closed explicitly rather than with `use`.
-        val cursor = db.rawQuery(
-            "SELECT filePath FROM attachments WHERE id = ?",
-            arrayOf<Any>(id)
-        )
-        try {
-            if (!cursor.moveToFirst()) return null
-            return if (cursor.isNull(0)) null else cursor.getString(0)
-        } finally {
-            cursor.close()
-        }
+        raw.rawQuery("SELECT filePath FROM attachments WHERE id = ?", arrayOf(id.toString()))
+            .use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                return if (cursor.isNull(0)) null else cursor.getString(0)
+            }
     }
 
     private fun typeOf(id: Long): String {
-        val cursor = db.rawQuery(
-            "SELECT type FROM attachments WHERE id = ?",
-            arrayOf<Any>(id)
-        )
-        try {
-            cursor.moveToFirst()
-            return cursor.getString(0)
-        } finally {
-            cursor.close()
-        }
+        raw.rawQuery("SELECT type FROM attachments WHERE id = ?", arrayOf(id.toString()))
+            .use { cursor ->
+                cursor.moveToFirst()
+                return cursor.getString(0)
+            }
     }
 
     private fun runMigration() {
-        Migrations.moveFilesIntoOwnerFolders(db, filesRoot)
+        // Uses the plain-database executor so the test does not depend on
+        // AndroidX's internal Framework wrapper.
+        Migrations.moveFiles(db, filesRoot)
     }
 
     // --- tests -------------------------------------------------------------
 
     @Test
     fun movesScreenshotIntoTypeFolderAndUpdatesPath() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (7, 'Office Drama')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (7, 'Office Drama')")
         val original = addLegacyAttachment(
             id = 1,
             lafdaId = 7,
@@ -201,7 +189,7 @@ class Migration2to3Test {
 
     @Test
     fun routesEveryTypeToItsOwnFolder() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         val cases = mapOf(
             "SCREENSHOT" to "screenshots",
             "VIDEO" to "videos",
@@ -237,7 +225,7 @@ class Migration2to3Test {
 
     @Test
     fun profileScopedAttachmentGoesIntoProfilesRoot() {
-        db.execSQL("INSERT INTO profiles (id, name) VALUES (3, 'Ravi Kumar')")
+        raw.execSQL("INSERT INTO profiles (id, name) VALUES (3, 'Ravi Kumar')")
         addLegacyAttachment(
             id = 20,
             lafdaId = 0,
@@ -260,7 +248,7 @@ class Migration2to3Test {
 
     @Test
     fun shaMismatchKeepsFileInPlaceAndLeavesPathUntouched() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         // Store a digest that deliberately does not match the file content.
         val original = addLegacyAttachment(
             id = 30,
@@ -282,7 +270,7 @@ class Migration2to3Test {
 
     @Test
     fun missingSourceFileLeavesRowAlone() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         insertRow(40, 1, "VIDEO", File(legacyDir, "gone.mp4").absolutePath, "abc")
 
         runMigration()
@@ -293,7 +281,7 @@ class Migration2to3Test {
 
     @Test
     fun nameClashGetsAUniqueDestination() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         // Two different legacy files that would land on the same name.
         addLegacyAttachment(50, 1, "SCREENSHOT", "same.png", "first")
         val second = File(legacyDir, "same.png")
@@ -313,7 +301,7 @@ class Migration2to3Test {
 
     @Test
     fun leavesUnrelatedFilesOutsideTheLegacyFolderAlone() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         val outside = File(filesRoot, "photos/keep.png").apply {
             parentFile?.mkdirs()
             writeText("untouched")
@@ -328,7 +316,7 @@ class Migration2to3Test {
 
     @Test
     fun keepsLinkRowsButMigrationDoesNotInventFiles() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         insertRow(70, 1, "LINK", null, "")
 
         runMigration()
@@ -339,7 +327,7 @@ class Migration2to3Test {
 
     @Test
     fun legacyFolderIsRemovedOnlyWhenEmpty() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         addLegacyAttachment(80, 1, "SCREENSHOT", "only.png", "x")
 
         runMigration()
@@ -349,7 +337,7 @@ class Migration2to3Test {
 
     @Test
     fun aFailedMoveRestoresTheSourceRatherThanLosingIt() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         val original = addLegacyAttachment(
             id = 100,
             lafdaId = 1,
@@ -376,7 +364,7 @@ class Migration2to3Test {
 
     @Test
     fun migrationIsIdempotent() {
-        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
         addLegacyAttachment(90, 1, "SCREENSHOT", "once.png", "x")
 
         runMigration()
