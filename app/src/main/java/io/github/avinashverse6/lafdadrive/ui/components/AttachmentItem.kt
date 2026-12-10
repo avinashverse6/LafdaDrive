@@ -113,7 +113,7 @@ fun AttachmentItem(
                         )
                     }
                 }
-                AttachmentType.VOICE -> {
+                AttachmentType.VOICE, AttachmentType.CALL_RECORDING -> {
                     attachment.filePath?.let { path ->
                         VoicePlayer(
                             path = path,
@@ -229,6 +229,7 @@ private fun VoicePlayer(path: String, displayName: String?, durationMs: Long) {
 private fun typeLabel(type: AttachmentType): String = when (type) {
     AttachmentType.SCREENSHOT -> "Screenshot"
     AttachmentType.VOICE -> "Audio"
+    AttachmentType.CALL_RECORDING -> "Call recording"
     AttachmentType.VIDEO -> "Video"
     AttachmentType.LINK -> "Link"
     AttachmentType.NOTE -> "Note"

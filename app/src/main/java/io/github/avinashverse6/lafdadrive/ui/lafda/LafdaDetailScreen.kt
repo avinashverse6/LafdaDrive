@@ -37,9 +37,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Videocam
@@ -73,8 +73,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
+import io.github.avinashverse6.lafdadrive.ui.components.AttachmentFilter
 import io.github.avinashverse6.lafdadrive.ui.components.AttachmentItem
+import io.github.avinashverse6.lafdadrive.ui.components.countFor
+import io.github.avinashverse6.lafdadrive.ui.components.filterAttachments
 import io.github.avinashverse6.lafdadrive.recording.MicRecordingService
+import io.github.avinashverse6.lafdadrive.ui.export.ExportConfirmDialog
+import io.github.avinashverse6.lafdadrive.ui.export.ExportViewModel
 import io.github.avinashverse6.lafdadrive.recording.RecordingConsent
 import io.github.avinashverse6.lafdadrive.recording.RecordingState
 import io.github.avinashverse6.lafdadrive.recording.startForegroundServiceCompat
@@ -148,6 +153,13 @@ fun LafdaDetailScreen(
     var showAddMenu by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
+    val exportViewModel: ExportViewModel = hiltViewModel()
+    val exportState by exportViewModel.uiState.collectAsState()
+    var showExportConfirm by remember { mutableStateOf(false) }
+    val exportDestination = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) exportViewModel.exportTo(uri) }
+
     var showConsent by remember { mutableStateOf(false) }
     // One-shot request: set when the user asks to record, consumed by the
     // effect below after consent exists. Avoids two owners of the flag.
@@ -156,9 +168,16 @@ fun LafdaDetailScreen(
     var showDeleteLafda by remember { mutableStateOf(false) }
     var pendingDeleteAttachment by remember { mutableStateOf<Attachment?>(null) }
 
+    // Filter chips (item 4): All / Screenshots / Videos / Voice notes /
+    // Call recordings / Links, each with a count.
+    var filter by remember { mutableStateOf(AttachmentFilter.ALL) }
+    val visible = remember(attachments, filter) {
+        filterAttachments(attachments, filter)
+    }
+
     // Date-wise timeline: group by day, newest day first.
-    val grouped = remember(attachments) {
-        attachments.groupBy { DateFormat.dayKey(it.createdAt) }
+    val grouped = remember(visible) {
+        visible.groupBy { DateFormat.dayKey(it.createdAt) }
             .toSortedMap(compareByDescending { it })
     }
 
@@ -172,6 +191,9 @@ fun LafdaDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showExportConfirm = true }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = "Export folders")
+                    }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit Lafda")
                     }
@@ -267,6 +289,33 @@ fun LafdaDetailScreen(
                 }
             }
 
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AttachmentFilter.entries.toList(), key = { it.name }) { entry ->
+                        val count = countFor(attachments, entry)
+                        FilterChip(
+                            selected = filter == entry,
+                            onClick = { filter = entry },
+                            label = { Text("${entry.label} ($count)") }
+                        )
+                    }
+                }
+            }
+
+            if (visible.isEmpty()) {
+                item {
+                    Text(
+                        text = if (attachments.isEmpty()) {
+                            "Nothing attached yet."
+                        } else {
+                            "No ${filter.label.lowercase()} in this Lafda."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             grouped.forEach { (_, dayAttachments) ->
                 item {
                     Text(
@@ -347,6 +396,24 @@ fun LafdaDetailScreen(
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+    }
+
+    if (showExportConfirm) {
+        ExportConfirmDialog(
+            onConfirm = {
+                showExportConfirm = false
+                exportDestination.launch(null)
+            },
+            onDismiss = { showExportConfirm = false }
+        )
+    }
+
+    LaunchedEffect(exportState.message) {
+        val text = exportState.message
+        if (text != null) {
+            snackbarHostState.showSnackbar(text)
+            exportViewModel.consumeMessage()
         }
     }
 

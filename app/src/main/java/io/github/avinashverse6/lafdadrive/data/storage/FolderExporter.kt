@@ -72,20 +72,20 @@ class FolderExporter @Inject constructor(
 
             val destinationRoot = destination.findFile(rootName)
                 ?: destination.createDirectory(rootName)
-                ?: run {
-                    failures += "Could not create $rootName/ at the destination"
-                    continue
-                }
+            if (destinationRoot == null) {
+                failures += "Could not create $rootName/ at the destination"
+                return@withContext ExportSummary(copied, folders, failures)
+            }
             folders++
 
             val ownerDirs = sourceRoot.listFiles()?.filter { it.isDirectory }.orEmpty()
             for (ownerDir in ownerDirs) {
                 val destinationOwner = destinationRoot.findFile(ownerDir.name)
                     ?: destinationRoot.createDirectory(ownerDir.name)
-                    ?: run {
-                        failures += "Could not create ${rootName}/${ownerDir.name}"
-                        continue
-                    }
+                if (destinationOwner == null) {
+                    failures += "Could not create ${rootName}/${ownerDir.name}"
+                    continue
+                }
                 folders++
 
                 // Type sub-folders, so an empty folder still appears in the
@@ -94,10 +94,10 @@ class FolderExporter @Inject constructor(
                 for (subDir in sourceSubDirs) {
                     val destinationSub = destinationOwner.findFile(subDir.name)
                         ?: destinationOwner.createDirectory(subDir.name)
-                        ?: run {
-                            failures += "Could not create ${ownerDir.name}/${subDir.name}"
-                            continue
-                        }
+                    if (destinationSub == null) {
+                        failures += "Could not create ${ownerDir.name}/${subDir.name}"
+                        continue
+                    }
                     folders++
 
                     val files = subDir.listFiles()?.filter { it.isFile }.orEmpty()

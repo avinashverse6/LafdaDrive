@@ -69,6 +69,9 @@ class MicRecordingService : Service() {
     private var outputFile: File? = null
     /** True once the file has been handed to the UI or deleted. */
     private var finished = false
+
+    /** The Lafda this recording belongs to, from the start intent. */
+    private var ownerLafdaId: Long = 0L
     private var ticker: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -90,6 +93,7 @@ class MicRecordingService : Service() {
 
     private fun startRecording(lafdaId: Long) {
         if (recorder != null) return
+        ownerLafdaId = lafdaId
         // Record into a scratch folder: the owning Lafda is only known
         // once the finished file is handed back to the UI, which adopts it
         // into the record's voice_notes/ folder.
@@ -118,7 +122,12 @@ class MicRecordingService : Service() {
         recorder = mediaRecorder
         outputFile = file
         finished = false
-        RecordingState.update(active = true, file = file, elapsedMs = 0L)
+        RecordingState.update(
+            active = true,
+            file = file,
+            elapsedMs = 0L,
+            lafdaId = ownerLafdaId
+        )
         startForegroundSafely()
         ticker = scope.launch {
             var elapsed = 0L
@@ -128,7 +137,8 @@ class MicRecordingService : Service() {
                 RecordingState.update(
                     active = true,
                     file = outputFile,
-                    elapsedMs = elapsed
+                    elapsedMs = elapsed,
+                    lafdaId = ownerLafdaId
                 )
                 notifyOngoing(elapsed)
             }
@@ -151,7 +161,12 @@ class MicRecordingService : Service() {
             null
         }
         finished = true
-        RecordingState.update(active = false, file = kept, elapsedMs = 0L)
+        RecordingState.update(
+            active = false,
+            file = kept,
+            elapsedMs = 0L,
+            lafdaId = ownerLafdaId
+        )
         stopForegroundCompat()
         stopSelf()
     }
@@ -239,7 +254,7 @@ class MicRecordingService : Service() {
         if (!finished && wasRecording) {
             runCatching { outputFile?.delete() }
             outputFile = null
-            RecordingState.update(active = false, file = null, elapsedMs = 0L)
+            RecordingState.update(active = false, file = null, elapsedMs = 0L, lafdaId = ownerLafdaId)
         }
         super.onDestroy()
     }
@@ -270,7 +285,9 @@ class MicRecordingService : Service() {
 data class RecordingStateSnapshot(
     val active: Boolean = false,
     val file: File? = null,
-    val elapsedMs: Long = 0L
+    val elapsedMs: Long = 0L,
+    /** Lafda the recording belongs to, so it lands in the right folder. */
+    val lafdaId: Long = 0L
 )
 
 /**
@@ -282,8 +299,13 @@ object RecordingState {
     private val _state = MutableStateFlow(RecordingStateSnapshot())
     val state: StateFlow<RecordingStateSnapshot> = _state.asStateFlow()
 
-    fun update(active: Boolean, file: File?, elapsedMs: Long) {
-        _state.value = RecordingStateSnapshot(active = active, file = file, elapsedMs = elapsedMs)
+    fun update(active: Boolean, file: File?, elapsedMs: Long, lafdaId: Long = 0L) {
+        _state.value = RecordingStateSnapshot(
+            active = active,
+            file = file,
+            elapsedMs = elapsedMs,
+            lafdaId = lafdaId
+        )
     }
 
     fun clear() {

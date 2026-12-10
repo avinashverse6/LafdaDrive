@@ -21,6 +21,11 @@ package io.github.avinashverse6.lafdadrive.ui.profile
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +61,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import io.github.avinashverse6.lafdadrive.ui.components.AttachmentFilter
 import io.github.avinashverse6.lafdadrive.ui.components.AttachmentItem
+import io.github.avinashverse6.lafdadrive.ui.components.filterAttachments
+import io.github.avinashverse6.lafdadrive.ui.components.countFor
+import io.github.avinashverse6.lafdadrive.ui.export.ExportConfirmDialog
+import io.github.avinashverse6.lafdadrive.ui.export.ExportViewModel
 import io.github.avinashverse6.lafdadrive.util.DateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,6 +89,15 @@ fun ProfileDetailScreen(
     }
 
     var showDelete by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(AttachmentFilter.ALL) }
+    val visibleAudio = remember(audio, filter) { filterAttachments(audio, filter) }
+
+    val exportViewModel: ExportViewModel = hiltViewModel()
+    val exportState by exportViewModel.uiState.collectAsState()
+    var showExportConfirm by remember { mutableStateOf(false) }
+    val exportDestination = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) exportViewModel.exportTo(uri) }
 
     Scaffold(
         topBar = {
@@ -90,6 +109,9 @@ fun ProfileDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showExportConfirm = true }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = "Export folders")
+                    }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit profile")
                     }
@@ -158,14 +180,37 @@ fun ProfileDetailScreen(
                 }
             }
 
-            if (audio.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Attachments",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AttachmentFilter.entries.toList(), key = { it.name }) { entry ->
+                        FilterChip(
+                            selected = filter == entry,
+                            onClick = { filter = entry },
+                            label = { Text("${entry.label} (${countFor(audio, entry)})") }
+                        )
+                    }
+                }
+            }
+            if (visibleAudio.isEmpty()) {
                 item {
                     Text(
-                        text = "Recordings",
-                        style = MaterialTheme.typography.titleMedium
+                        text = if (audio.isEmpty()) {
+                            "Nothing attached to this person yet."
+                        } else {
+                            "No ${filter.label.lowercase()} for this person."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                items(audio, key = { it.id }) { item ->
+            } else {
+                items(visibleAudio, key = { it.id }) { item ->
                     AttachmentItem(
                         attachment = item,
                         onDelete = { viewModel.deleteAudio(item) }
@@ -209,6 +254,24 @@ fun ProfileDetailScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showExportConfirm) {
+        ExportConfirmDialog(
+            onConfirm = {
+                showExportConfirm = false
+                exportDestination.launch(null)
+            },
+            onDismiss = { showExportConfirm = false }
+        )
+    }
+
+    LaunchedEffect(exportState.message) {
+        val text = exportState.message
+        if (text != null) {
+            // Keep the profile flow quiet after a successful copy.
+            exportViewModel.consumeMessage()
         }
     }
 
