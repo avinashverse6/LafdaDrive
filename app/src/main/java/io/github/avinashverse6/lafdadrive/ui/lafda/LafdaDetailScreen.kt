@@ -148,7 +148,9 @@ fun LafdaDetailScreen(
     var showLinkDialog by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showConsent by remember { mutableStateOf(false) }
-    var pendingMicStart by remember { mutableStateOf(false) }
+    // One-shot request: set when the user asks to record, consumed by the
+    // effect below after consent exists. Avoids two owners of the flag.
+    var micRequested by remember { mutableStateOf(false) }
     var showPeopleDialog by remember { mutableStateOf(false) }
     var showDeleteLafda by remember { mutableStateOf(false) }
     var pendingDeleteAttachment by remember { mutableStateOf<Attachment?>(null) }
@@ -320,12 +322,8 @@ fun LafdaDetailScreen(
                             leadingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
                             onClick = {
                                 showAddMenu = false
-                                if (consentAccepted) {
-                                    pendingMicStart = true
-                                } else {
-                                    pendingMicStart = true
-                                    showConsent = true
-                                }
+                                micRequested = true
+                                if (!consentAccepted) showConsent = true
                             }
                         )
                         DropdownMenuItem(
@@ -357,22 +355,32 @@ fun LafdaDetailScreen(
                 consent.accept()
                 consentAccepted = true
                 showConsent = false
-                if (pendingMicStart) {
-                    pendingMicStart = false
-                    recordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                }
             },
             onDecline = {
+                micRequested = false
                 showConsent = false
-                pendingMicStart = false
             }
         )
     }
 
-    if (pendingMicStart && consentAccepted && !showConsent) {
-        // Consent already accepted earlier: ask for mic access and start.
-        LaunchedEffect(Unit) {
-            pendingMicStart = false
+    // When a recording finishes, the service leaves the finished file in
+    // RecordingState. Save it once (guarded by lastSavedRecording) so the
+    // timeline gets the attachment without the user hunting for it.
+    var lastSavedRecording by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(recording.active, recording.file) {
+        val finished = recording.file
+        if (!recording.active && finished != null && lastSavedRecording != finished.absolutePath) {
+            lastSavedRecording = finished.absolutePath
+            viewModel.addRecordedAudio(finished)
+            RecordingState.clear()
+        }
+    }
+
+    // Only one place starts a recording: consent must exist, then the
+    // microphone permission is requested, then the service starts.
+    LaunchedEffect(micRequested, consentAccepted, showConsent) {
+        if (micRequested && consentAccepted && !showConsent) {
+            micRequested = false
             notificationPermission.launch("android.permission.POST_NOTIFICATIONS")
             recordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
         }

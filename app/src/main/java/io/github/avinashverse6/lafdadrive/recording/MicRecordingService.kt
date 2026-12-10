@@ -67,6 +67,8 @@ class MicRecordingService : Service() {
 
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
+    /** True once the file has been handed to the UI or deleted. */
+    private var finished = false
     private var ticker: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -112,6 +114,7 @@ class MicRecordingService : Service() {
 
         recorder = mediaRecorder
         outputFile = file
+        finished = false
         RecordingState.update(active = true, file = file, elapsedMs = 0L)
         startForegroundSafely()
         ticker = scope.launch {
@@ -144,6 +147,7 @@ class MicRecordingService : Service() {
             runCatching { file?.delete() }
             null
         }
+        finished = true
         RecordingState.update(active = false, file = kept, elapsedMs = 0L)
         stopForegroundCompat()
         stopSelf()
@@ -220,14 +224,19 @@ class MicRecordingService : Service() {
     override fun onDestroy() {
         ticker?.cancel()
         scope.cancel()
+        val wasRecording = recorder != null
         val mediaRecorder = recorder
         recorder = null
         if (mediaRecorder != null) {
             runCatching { mediaRecorder.stop() }
             runCatching { mediaRecorder.release() }
         }
-        if (RecordingState.state.value.active) {
-            RecordingState.update(active = false, file = outputFile, elapsedMs = 0L)
+        // Torn down without an explicit stop: discard the partial file so
+        // no orphaned recording appears in the timeline.
+        if (!finished && wasRecording) {
+            runCatching { outputFile?.delete() }
+            outputFile = null
+            RecordingState.update(active = false, file = null, elapsedMs = 0L)
         }
         super.onDestroy()
     }
