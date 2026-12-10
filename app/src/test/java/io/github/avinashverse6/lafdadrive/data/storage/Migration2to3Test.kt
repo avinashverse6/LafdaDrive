@@ -282,21 +282,22 @@ class Migration2to3Test {
     @Test
     fun nameClashGetsAUniqueDestination() {
         raw.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
-        // Two different legacy files that would land on the same name.
         addLegacyAttachment(50, 1, "SCREENSHOT", "same.png", "first")
-        val second = File(legacyDir, "same.png")
-        second.writeText("second")
-        insertRow(51, 1, "SCREENSHOT", second.absolutePath, sha256(second))
+
+        // Something already occupies the destination name, so the migration
+        // must not overwrite it blindly.
+        val occupied = File(File(filesRoot, "lafdas/1_t/screenshots"), "same.png")
+        occupied.parentFile!!.mkdirs()
+        occupied.writeText("already here")
 
         runMigration()
 
-        val first = pathOf(50)
-        val other = pathOf(51)
-        assertNotNull(first)
-        assertNotNull(other)
-        assertTrue("paths must differ", first != other)
-        assertTrue(File(first!!).isFile)
-        assertTrue(File(other!!).isFile)
+        val moved = pathOf(50)
+        assertNotNull(moved)
+        assertTrue(File(moved!!).isFile)
+        assertTrue("the moved file must not clobber the existing one", moved != occupied.absolutePath)
+        assertEquals("first", File(moved).readText())
+        assertEquals("the existing file must be untouched", "already here", occupied.readText())
     }
 
     @Test
