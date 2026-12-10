@@ -207,10 +207,10 @@ object Migrations {
             return false
         }
 
-        val moved = runCatching { source.renameTo(destination) }.getOrDefault(false)
-        if (!moved) {
-            // Copy+delete across volumes; copy first so the source survives
-            // a failure half way through.
+        // Rename is atomic on one volume. If it fails we copy instead, and
+        // only delete the source once the copy has verified.
+        val renamed = runCatching { source.renameTo(destination) }.getOrDefault(false)
+        if (!renamed) {
             val copied = runCatching {
                 source.copyTo(destination, overwrite = true)
             }.isSuccess
@@ -222,15 +222,18 @@ object Migrations {
 
         val destinationSha = runCatching { sha256(destination) }.getOrNull()
         if (destinationSha == null || destinationSha != originalSha) {
-            // Verification failed: undo, keeping the old file.
-            runCatching { destination.delete() }
-            if (!source.exists()) {
-                // Best effort: we cannot restore without the bytes.
-                return false
+            // Verification failed: put things back exactly as they were.
+            // A rename moved the source away, so move it back before
+            // deleting anything.
+            if (renamed) {
+                runCatching { destination.renameTo(source) }
+            } else {
+                runCatching { destination.delete() }
             }
             return false
         }
 
+        // Verified at the destination; the old copy (if any) can go.
         if (source.exists() && source.absolutePath != destination.absolutePath) {
             runCatching { source.delete() }
         }

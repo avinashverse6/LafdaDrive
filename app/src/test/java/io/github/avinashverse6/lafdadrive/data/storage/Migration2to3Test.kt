@@ -19,6 +19,8 @@
 package io.github.avinashverse6.lafdadrive.data.storage
 
 import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.framework.FrameworkSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import io.github.avinashverse6.lafdadrive.util.Hashing
 import java.io.File
@@ -45,20 +47,22 @@ class Migration2to3Test {
 
     private lateinit var filesRoot: File
     private lateinit var legacyDir: File
-    private lateinit var db: SQLiteDatabase
+    private lateinit var raw: SQLiteDatabase
+    private lateinit var db: SupportSQLiteDatabase
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         filesRoot = File(context.cacheDir, "migration-test-${System.nanoTime()}").apply { mkdirs() }
         legacyDir = File(filesRoot, Migrations.LEGACY_FOLDER).apply { mkdirs() }
-        db = SQLiteDatabase.create(null)
+        raw = SQLiteDatabase.create(null)
+        db = FrameworkSQLiteDatabase.wrap(raw)
         createSchema()
     }
 
     @After
     fun tearDown() {
-        runCatching { db.close() }
+        runCatching { raw.close() }
         runCatching { filesRoot.deleteRecursively() }
     }
 
@@ -130,21 +134,35 @@ class Migration2to3Test {
                 "(id, lafdaId, type, filePath, caption, sha256, sizeBytes, profileId, " +
                 "displayName, durationMs, createdAt) " +
                 "VALUES (?, ?, ?, ?, '', ?, 0, ?, NULL, 0, 0)",
-            arrayOf(id, lafdaId, type, path, sha, profileId)
+            arrayOf<Any?>(id, lafdaId, type, path, sha, profileId)
         )
     }
 
     private fun pathOf(id: Long): String? {
-        db.rawQuery("SELECT filePath FROM attachments WHERE id = ?", arrayOf(id.toString())).use {
-            if (it.moveToFirst()) return if (it.isNull(0)) null else it.getString(0)
-            return null
+        // SupportSQLiteDatabase.rawQuery returns a Cursor, which is not
+        // Closeable, so it is closed explicitly rather than with `use`.
+        val cursor = db.rawQuery(
+            "SELECT filePath FROM attachments WHERE id = ?",
+            arrayOf<Any>(id)
+        )
+        try {
+            if (!cursor.moveToFirst()) return null
+            return if (cursor.isNull(0)) null else cursor.getString(0)
+        } finally {
+            cursor.close()
         }
     }
 
     private fun typeOf(id: Long): String {
-        db.rawQuery("SELECT type FROM attachments WHERE id = ?", arrayOf(id.toString())).use {
-            it.moveToFirst()
-            return it.getString(0)
+        val cursor = db.rawQuery(
+            "SELECT type FROM attachments WHERE id = ?",
+            arrayOf<Any>(id)
+        )
+        try {
+            cursor.moveToFirst()
+            return cursor.getString(0)
+        } finally {
+            cursor.close()
         }
     }
 
@@ -327,6 +345,33 @@ class Migration2to3Test {
         runMigration()
 
         assertFalse("empty legacy folder should be cleaned up", legacyDir.exists())
+    }
+
+    @Test
+    fun aFailedMoveRestoresTheSourceRatherThanLosingIt() {
+        db.execSQL("INSERT INTO lafdass (id, title) VALUES (1, 'T')")
+        val original = addLegacyAttachment(
+            id = 100,
+            lafdaId = 1,
+            type = "SCREENSHOT",
+            name = "keep.png",
+            content = "important-bytes"
+        )
+
+        // Make the destination folder impossible to create, by planting a
+        // regular *file* where the type folder must go.
+        val ownerDir = File(filesRoot, "lafdas/1_t").apply { mkdirs() }
+        File(ownerDir, "screenshots").writeText("not a directory")
+
+        runMigration()
+
+        assertTrue("source must survive a failed move", original.exists())
+        assertEquals("important-bytes", original.readText())
+        assertEquals(
+            "path must stay unchanged when the move fails",
+            original.absolutePath,
+            pathOf(100)
+        )
     }
 
     @Test
