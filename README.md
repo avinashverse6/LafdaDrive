@@ -78,7 +78,9 @@ shown and must be accepted. It states plainly that:
 - the feature is for personal records only, and only where recording is
   lawful for you.
 
-The notice can be re-read at any time; it is never silently skipped.
+The notice is shown once, before the first use, and it is never skipped
+silently: declining it returns you to the previous screen and nothing is
+recorded.
 
 ## Tech stack
 
