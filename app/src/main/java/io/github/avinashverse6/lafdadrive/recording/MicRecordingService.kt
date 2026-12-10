@@ -33,7 +33,7 @@ import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.avinashverse6.lafdadrive.MainActivity
 import io.github.avinashverse6.lafdadrive.R
-import io.github.avinashverse6.lafdadrive.data.FileStore
+import io.github.avinashverse6.lafdadrive.data.storage.AttachmentStorage
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 class MicRecordingService : Service() {
 
     @Inject
-    lateinit var fileStore: FileStore
+    lateinit var storage: AttachmentStorage
 
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
@@ -90,8 +90,11 @@ class MicRecordingService : Service() {
 
     private fun startRecording(lafdaId: Long) {
         if (recorder != null) return
-        // Reuse the shared file layout so cleanup stays in one place.
-        val file = File(fileStore.attachmentsDir(), "mic_${System.currentTimeMillis()}.m4a")
+        // Record into a scratch folder: the owning Lafda is only known
+        // once the finished file is handed back to the UI, which adopts it
+        // into the record's voice_notes/ folder.
+        val scratch = File(storage.filesRoot(), "recording_tmp").apply { mkdirs() }
+        val file = File(scratch, "mic_${System.currentTimeMillis()}.m4a")
         @Suppress("DEPRECATION")
         val mediaRecorder = MediaRecorder()
         val started = runCatching {

@@ -34,6 +34,7 @@ import io.github.avinashverse6.lafdadrive.data.repository.AddResult
 import io.github.avinashverse6.lafdadrive.data.repository.AttachmentRepository
 import io.github.avinashverse6.lafdadrive.data.repository.LafdaRepository
 import io.github.avinashverse6.lafdadrive.data.repository.ProfileRepository
+import io.github.avinashverse6.lafdadrive.data.storage.StorageOwner
 import io.github.avinashverse6.lafdadrive.recording.RecordingConsent
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -228,21 +229,15 @@ class CallImportViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(importing = true, message = null)
             val mimeType = row?.file?.mimeType ?: "audio/mpeg"
             val name = row?.file?.name ?: scanner.displayName(uri)
-            val result = when (target) {
-                is ImportTarget.ToLafda -> attachmentRepository.addFromUri(
-                    lafdaId = target.id,
-                    uri = uri,
-                    mimeType = mimeType,
-                    caption = name?.let { "Imported: $it" }.orEmpty(),
-                    displayName = name
-                )
-                is ImportTarget.ToProfile -> attachmentRepository.addAudioToProfile(
-                    profileId = target.id,
-                    uri = uri,
-                    mimeType = mimeType,
-                    displayName = name
-                )
-            }
+            // Imported call audio goes to call_recordings/, never voice_notes/.
+            val result = attachmentRepository.addFromUri(
+                owner = ownerFor(target),
+                uri = uri,
+                mimeType = mimeType,
+                caption = name?.let { "Imported: $it" }.orEmpty(),
+                displayName = name,
+                importedFromCallFolder = true
+            )
             val message: String
             var imported = _uiState.value.importedCount
             var duplicates = _uiState.value.duplicateCount
@@ -290,18 +285,12 @@ class CallImportViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(importing = true, message = null)
             val mimeType = context.contentResolver.getType(uri) ?: "audio/mpeg"
-            val result = when (target) {
-                is ImportTarget.ToLafda -> attachmentRepository.addFromUri(
-                    lafdaId = target.id,
-                    uri = uri,
-                    mimeType = mimeType
-                )
-                is ImportTarget.ToProfile -> attachmentRepository.addAudioToProfile(
-                    profileId = target.id,
-                    uri = uri,
-                    mimeType = mimeType
-                )
-            }
+            val result = attachmentRepository.addFromUri(
+                owner = ownerFor(target),
+                uri = uri,
+                mimeType = mimeType,
+                importedFromCallFolder = true
+            )
             _uiState.value = _uiState.value.copy(
                 importing = false,
                 importedCount = _uiState.value.importedCount +
@@ -314,6 +303,18 @@ class CallImportViewModel @Inject constructor(
                 }
             )
         }
+    }
+
+    /** Maps a UI target to the storage owner that files its attachments. */
+    private fun ownerFor(target: ImportTarget): StorageOwner = when (target) {
+        is ImportTarget.ToLafda -> StorageOwner.Lafda(
+            id = target.id,
+            title = lafdass.value.firstOrNull { it.id == target.id }?.title.orEmpty()
+        )
+        is ImportTarget.ToProfile -> StorageOwner.Profile(
+            id = target.id,
+            title = profiles.value.firstOrNull { it.id == target.id }?.name.orEmpty()
+        )
     }
 
     private companion object {

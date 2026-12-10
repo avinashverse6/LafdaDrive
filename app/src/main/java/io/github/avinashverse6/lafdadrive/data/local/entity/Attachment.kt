@@ -23,13 +23,22 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** Kind of evidence attached to a Lafda. Stored as its [name]. */
+/**
+ * Kind of evidence attached to a Lafda. Stored as its [name], so new
+ * values must only ever be appended (existing rows keep working).
+ */
 enum class AttachmentType {
     SCREENSHOT,
     VOICE,
     VIDEO,
     LINK,
-    NOTE
+    NOTE,
+
+    /**
+     * Audio imported from the dialer's recordings folder. Kept apart
+     * from [VOICE] so the two get their own folders and filters.
+     */
+    CALL_RECORDING
 }
 
 /**

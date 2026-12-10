@@ -18,7 +18,8 @@
 
 package io.github.avinashverse6.lafdadrive.data.repository
 
-import io.github.avinashverse6.lafdadrive.data.FileStore
+import io.github.avinashverse6.lafdadrive.data.storage.AttachmentStorage
+import io.github.avinashverse6.lafdadrive.data.storage.StorageOwner
 import io.github.avinashverse6.lafdadrive.data.local.dao.AttachmentDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.CrossRefDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.LafdaDao
@@ -38,7 +39,7 @@ class LafdaRepository @Inject constructor(
     private val lafdaDao: LafdaDao,
     private val attachmentDao: AttachmentDao,
     private val crossRefDao: CrossRefDao,
-    private val fileStore: FileStore
+    private val storage: AttachmentStorage
 ) {
 
     fun observeAll(): Flow<List<Lafda>> = lafdaDao.observeAll()
@@ -70,7 +71,11 @@ class LafdaRepository @Inject constructor(
     /** Deletes the Lafda, its links, its attachment rows and their files. */
     suspend fun delete(lafda: Lafda) {
         val files = attachmentDao.getForLafda(lafda.id).mapNotNull { it.filePath }
-        withContext(Dispatchers.IO) { files.forEach { fileStore.delete(it) } }
+        // Files live in a per-Lafda folder now, so the whole tree goes.
+        withContext(Dispatchers.IO) {
+            storage.deleteOwnerFolder(StorageOwner.Lafda(lafda.id, lafda.title))
+            files.forEach { storage.delete(it) }
+        }
         crossRefDao.deleteForLafda(lafda.id)
         attachmentDao.deleteForLafda(lafda.id)
         lafdaDao.delete(lafda)

@@ -18,7 +18,8 @@
 
 package io.github.avinashverse6.lafdadrive.data.repository
 
-import io.github.avinashverse6.lafdadrive.data.FileStore
+import io.github.avinashverse6.lafdadrive.data.storage.AttachmentStorage
+import io.github.avinashverse6.lafdadrive.data.storage.StorageOwner
 import io.github.avinashverse6.lafdadrive.data.local.dao.AttachmentDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.CrossRefDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.ProfileDao
@@ -35,7 +36,7 @@ class ProfileRepository @Inject constructor(
     private val profileDao: ProfileDao,
     private val crossRefDao: CrossRefDao,
     private val attachmentDao: AttachmentDao,
-    private val fileStore: FileStore
+    private val storage: AttachmentStorage
 ) {
 
     fun observeAll(): Flow<List<Profile>> = profileDao.observeAll()
@@ -57,8 +58,9 @@ class ProfileRepository @Inject constructor(
      */
     suspend fun delete(profile: Profile) {
         withContext(Dispatchers.IO) {
-            fileStore.delete(profile.photoPath)
-            attachmentDao.getForProfile(profile.id).forEach { fileStore.delete(it.filePath) }
+            storage.delete(profile.photoPath)
+            storage.deleteOwnerFolder(StorageOwner.Profile(profile.id, profile.name))
+            attachmentDao.getForProfile(profile.id).forEach { storage.delete(it.filePath) }
         }
         attachmentDao.deleteForProfile(profile.id)
         crossRefDao.deleteForProfile(profile.id)
