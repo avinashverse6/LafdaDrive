@@ -31,6 +31,7 @@ import io.github.avinashverse6.lafdadrive.ui.lock.LockScreen
 import io.github.avinashverse6.lafdadrive.ui.profile.ProfileDetailScreen
 import io.github.avinashverse6.lafdadrive.ui.profile.ProfileEditScreen
 import io.github.avinashverse6.lafdadrive.ui.profile.ProfileListScreen
+import io.github.avinashverse6.lafdadrive.ui.recording.CallImportScreen
 
 object Routes {
     const val LOCK = "lock"
@@ -43,6 +44,7 @@ object Routes {
     const val PROFILE_DETAIL = "profile/{id}"
     const val PROFILE_NEW = "profile/new"
     const val PROFILE_EDIT = "profile/{id}/edit"
+    const val IMPORT_RECORDINGS = "importRecordings"
 
     fun lafdaDetail(id: Long) = "lafda/$id"
     fun lafdaEdit(id: Long) = "lafda/$id/edit"
@@ -79,6 +81,7 @@ fun LafdaDriveNavGraph(startDestination: String) {
                 onLafdaClick = { navController.navigate(Routes.lafdaDetail(it)) },
                 onAddLafda = { navController.navigate(Routes.LAFDA_NEW) },
                 onProfilesClick = { navController.navigate(Routes.PROFILE_LIST) },
+                onImportRecordingsClick = { navController.navigate(Routes.IMPORT_RECORDINGS) },
                 onLockClick = { navController.navigate(Routes.LOCK) },
                 onPinSetupClick = { navController.navigate(Routes.PIN_SETUP) }
             )
@@ -156,6 +159,10 @@ fun LafdaDriveNavGraph(startDestination: String) {
                 onBack = { navController.popBackStack() },
                 onSaved = { navController.popBackStack() }
             )
+        }
+
+        composable(Routes.IMPORT_RECORDINGS) {
+            CallImportScreen(onBack = { navController.popBackStack() })
         }
     }
 }

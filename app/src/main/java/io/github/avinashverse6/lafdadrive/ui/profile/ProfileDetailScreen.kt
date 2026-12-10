@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import io.github.avinashverse6.lafdadrive.ui.components.AttachmentItem
 import io.github.avinashverse6.lafdadrive.util.DateFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +71,7 @@ fun ProfileDetailScreen(
     val profile by viewModel.profile.collectAsState()
     val lafdass by viewModel.lafdass.collectAsState()
     val deleted by viewModel.deleted.collectAsState()
+    val audio by viewModel.audio.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(deleted) {
@@ -153,6 +155,21 @@ fun ProfileDetailScreen(
                             )
                         }
                     }
+                }
+            }
+
+            if (audio.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Recordings",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                items(audio, key = { it.id }) { item ->
+                    AttachmentItem(
+                        attachment = item,
+                        onDelete = { viewModel.deleteAudio(item) }
+                    )
                 }
             }
 

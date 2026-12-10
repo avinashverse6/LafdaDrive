@@ -68,11 +68,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
 import io.github.avinashverse6.lafdadrive.ui.components.AttachmentItem
-import io.github.avinashverse6.lafdadrive.ui.components.VoiceRecorderDialog
+import io.github.avinashverse6.lafdadrive.recording.MicRecordingService
+import io.github.avinashverse6.lafdadrive.recording.RecordingConsent
+import io.github.avinashverse6.lafdadrive.recording.RecordingState
+import io.github.avinashverse6.lafdadrive.recording.startForegroundServiceCompat
+import io.github.avinashverse6.lafdadrive.ui.recording.RecordingConsentDialog
+import io.github.avinashverse6.lafdadrive.ui.recording.RecordingWarningBanner
+import io.github.avinashverse6.lafdadrive.util.AudioMeta
 import io.github.avinashverse6.lafdadrive.util.DateFormat
 import io.github.avinashverse6.lafdadrive.util.Tags
 
@@ -94,6 +101,24 @@ fun LafdaDetailScreen(
     val profiles by viewModel.profiles.collectAsState()
     val allProfiles by viewModel.allProfiles.collectAsState()
     val message by viewModel.message.collectAsState()
+    val context = LocalContext.current
+    val consent = remember(context) { RecordingConsent(context.applicationContext) }
+    val recording by RecordingState.state.collectAsState()
+    var consentAccepted by remember { mutableStateOf(consent.isAccepted()) }
+    val recordPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            context.startForegroundServiceCompat(
+                MicRecordingService.startIntent(context, lafdaId)
+            )
+        } else {
+            viewModel.showMessage("Microphone permission is needed to record.")
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* The service still runs; the notification may be hidden. */ }
     val deleted by viewModel.deleted.collectAsState()
 
     LaunchedEffect(deleted) {
@@ -115,11 +140,15 @@ fun LafdaDetailScreen(
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> uri?.let(viewModel::addFromUri) }
+    val audioPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> uri?.let(viewModel::importAudio) }
 
     var showAddMenu by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
-    var showVoiceDialog by remember { mutableStateOf(false) }
+    var showConsent by remember { mutableStateOf(false) }
+    var pendingMicStart by remember { mutableStateOf(false) }
     var showPeopleDialog by remember { mutableStateOf(false) }
     var showDeleteLafda by remember { mutableStateOf(false) }
     var pendingDeleteAttachment by remember { mutableStateOf<Attachment?>(null) }
@@ -279,11 +308,24 @@ fun LafdaDetailScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Voice note") },
+                            text = { Text("Import audio") },
+                            leadingIcon = { Icon(Icons.Filled.AudioFile, contentDescription = null) },
+                            onClick = {
+                                showAddMenu = false
+                                audioPicker.launch("audio/*")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Record via mic (speakerphone)") },
                             leadingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
                             onClick = {
                                 showAddMenu = false
-                                showVoiceDialog = true
+                                if (consentAccepted) {
+                                    pendingMicStart = true
+                                } else {
+                                    pendingMicStart = true
+                                    showConsent = true
+                                }
                             }
                         )
                         DropdownMenuItem(
@@ -309,6 +351,65 @@ fun LafdaDetailScreen(
         }
     }
 
+    if (showConsent) {
+        RecordingConsentDialog(
+            onAccept = {
+                consent.accept()
+                consentAccepted = true
+                showConsent = false
+                if (pendingMicStart) {
+                    pendingMicStart = false
+                    recordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onDecline = {
+                showConsent = false
+                pendingMicStart = false
+            }
+        )
+    }
+
+    if (pendingMicStart && consentAccepted && !showConsent) {
+        // Consent already accepted earlier: ask for mic access and start.
+        LaunchedEffect(Unit) {
+            pendingMicStart = false
+            notificationPermission.launch("android.permission.POST_NOTIFICATIONS")
+            recordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    if (recording.active) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Recording via mic") },
+            text = {
+                Column {
+                    Text("Elapsed: ${AudioMeta.format(recording.elapsedMs)}")
+                    RecordingWarningBanner()
+                    Text(
+                        "Speakerphone capture only. Quality is not guaranteed and " +
+                            "call audio itself is not captured.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.startForegroundServiceCompat(
+                        MicRecordingService.stopIntent(context)
+                    )
+                }) { Text("Stop & save") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    context.startForegroundServiceCompat(
+                        MicRecordingService.cancelIntent(context)
+                    )
+                }) { Text("Discard") }
+            }
+        )
+    }
+
     if (showLinkDialog) {
         LinkDialog(
             onDismiss = { showLinkDialog = false },
@@ -326,17 +427,6 @@ fun LafdaDetailScreen(
                 viewModel.addNote(text)
                 showNoteDialog = false
             }
-        )
-    }
-
-    if (showVoiceDialog) {
-        VoiceRecorderDialog(
-            newFile = viewModel::newVoiceFile,
-            onSaved = { file ->
-                viewModel.addVoice(file)
-                showVoiceDialog = false
-            },
-            onDismiss = { showVoiceDialog = false }
         )
     }
 

@@ -75,6 +75,11 @@ class LafdaDetailViewModel @Inject constructor(
         _message.value = null
     }
 
+    /** Shows a transient message in the detail screen's snackbar. */
+    fun showMessage(text: String) {
+        _message.value = text
+    }
+
     fun addFromUri(uri: Uri) {
         viewModelScope.launch {
             val mimeType = context.contentResolver.getType(uri)
@@ -99,16 +104,26 @@ class LafdaDetailViewModel @Inject constructor(
         }
     }
 
-    fun addVoice(file: File) {
+    /** Saves a mic capture made by MicRecordingService. */
+    fun addRecordedAudio(file: File) {
         viewModelScope.launch {
-            when (attachmentRepository.addVoiceNote(lafdaId, file)) {
-                is AddResult.Added -> _message.value = "Voice note added"
+            when (attachmentRepository.addRecordedAudio(lafdaId, file)) {
+                is AddResult.Added -> _message.value = "Mic recording saved"
                 AddResult.Duplicate -> _message.value = "Duplicate skipped (same SHA-256)"
             }
         }
     }
 
-    fun newVoiceFile(): File = attachmentRepository.newVoiceFile()
+    /** Imports an audio file picked with the system file picker. */
+    fun importAudio(uri: Uri) {
+        viewModelScope.launch {
+            val mimeType = context.contentResolver.getType(uri)
+            when (attachmentRepository.addFromUri(lafdaId, uri, mimeType)) {
+                is AddResult.Added -> _message.value = "Audio imported"
+                AddResult.Duplicate -> _message.value = "Duplicate skipped (same SHA-256)"
+            }
+        }
+    }
 
     fun deleteAttachment(attachment: Attachment) {
         viewModelScope.launch {

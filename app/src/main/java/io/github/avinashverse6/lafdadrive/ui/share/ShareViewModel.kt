@@ -90,6 +90,14 @@ class ShareViewModel @Inject constructor(
         attach(id, uris, sharedText)
     }
 
+    /** Original file name reported by the sharing app, if any. */
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+
     private fun attach(lafdaId: Long, uris: List<Uri>, sharedText: String?) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(busy = true)
@@ -98,7 +106,18 @@ class ShareViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 uris.forEach { uri ->
                     val mimeType = context.contentResolver.getType(uri)
-                    when (attachmentRepository.addFromUri(lafdaId, uri, mimeType)) {
+                    val name = queryDisplayName(uri)
+                    // addFromUri routes by MIME type, so shared audio
+                    // (e.g. a WhatsApp voice note) becomes an audio
+                    // attachment instead of a screenshot.
+                    when (
+                        attachmentRepository.addFromUri(
+                            lafdaId = lafdaId,
+                            uri = uri,
+                            mimeType = mimeType,
+                            displayName = name
+                        )
+                    ) {
                         is AddResult.Added -> added++
                         AddResult.Duplicate -> duplicates++
                     }
