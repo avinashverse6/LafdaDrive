@@ -29,6 +29,7 @@ import io.github.avinashverse6.lafdadrive.data.local.entity.LafdaStatus
 import io.github.avinashverse6.lafdadrive.data.repository.AddResult
 import io.github.avinashverse6.lafdadrive.data.repository.AttachmentRepository
 import io.github.avinashverse6.lafdadrive.data.repository.LafdaRepository
+import io.github.avinashverse6.lafdadrive.data.storage.StorageOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,15 +91,38 @@ class ShareViewModel @Inject constructor(
         attach(id, uris, sharedText)
     }
 
+    /** Original file name reported by the sharing app, if any. */
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+        }
+    }.getOrNull()
+
     private fun attach(lafdaId: Long, uris: List<Uri>, sharedText: String?) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(busy = true)
             var added = 0
             var duplicates = 0
+            // The owner needs the title for the folder name; fall back to
+            // the id-prefixed folder if the record vanished meanwhile.
+            val title = lafdass.value.firstOrNull { it.id == lafdaId }?.title.orEmpty()
+            val owner = StorageOwner.Lafda(lafdaId, title)
             withContext(Dispatchers.IO) {
                 uris.forEach { uri ->
                     val mimeType = context.contentResolver.getType(uri)
-                    when (attachmentRepository.addFromUri(lafdaId, uri, mimeType)) {
+                    val name = queryDisplayName(uri)
+                    // addFromUri routes by MIME type, so shared audio
+                    // (e.g. a WhatsApp voice note) becomes an audio
+                    // attachment instead of a screenshot.
+                    when (
+                        attachmentRepository.addFromUri(
+                            owner = owner,
+                            uri = uri,
+                            mimeType = mimeType,
+                            displayName = name
+                        )
+                    ) {
                         is AddResult.Added -> added++
                         AddResult.Duplicate -> duplicates++
                     }
@@ -106,9 +130,9 @@ class ShareViewModel @Inject constructor(
                 val text = sharedText?.trim().orEmpty()
                 if (text.isNotEmpty()) {
                     if (text.startsWith("http://") || text.startsWith("https://")) {
-                        attachmentRepository.addLink(lafdaId, text)
+                        attachmentRepository.addLink(owner, text)
                     } else {
-                        attachmentRepository.addNote(lafdaId, text)
+                        attachmentRepository.addNote(owner, text)
                     }
                     added++
                 }

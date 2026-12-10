@@ -25,7 +25,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.avinashverse6.lafdadrive.data.FileStore
+import io.github.avinashverse6.lafdadrive.data.storage.AttachmentStorage
 import io.github.avinashverse6.lafdadrive.data.local.entity.Profile
 import io.github.avinashverse6.lafdadrive.data.repository.ProfileRepository
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,7 @@ data class ProfileEditUiState(
 class ProfileEditViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val profileRepository: ProfileRepository,
-    private val fileStore: FileStore,
+    private val storage: AttachmentStorage,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -105,15 +105,15 @@ class ProfileEditViewModel @Inject constructor(
         viewModelScope.launch {
             val file = withContext(Dispatchers.IO) {
                 val mimeType = context.contentResolver.getType(uri)
-                fileStore.copyUriTo(
-                    dir = fileStore.photosDir(),
+                storage.copyUriTo(
+                    dir = storage.photosDir(),
                     uri = uri,
-                    extension = fileStore.extensionForMime(mimeType)
+                    extension = storage.extensionForMime(mimeType)
                 )
             }
             val oldPath = _uiState.value.photoPath
             if (oldPath != null && oldPath != file.absolutePath) {
-                withContext(Dispatchers.IO) { fileStore.delete(oldPath) }
+                withContext(Dispatchers.IO) { storage.delete(oldPath) }
             }
             _uiState.value = _uiState.value.copy(photoPath = file.absolutePath)
         }

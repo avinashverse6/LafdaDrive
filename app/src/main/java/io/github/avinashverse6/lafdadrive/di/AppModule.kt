@@ -34,6 +34,7 @@ import io.github.avinashverse6.lafdadrive.data.local.dao.AttachmentDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.CrossRefDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.LafdaDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.ProfileDao
+import io.github.avinashverse6.lafdadrive.data.storage.Migrations
 import net.sqlcipher.database.SupportFactory
 import java.security.SecureRandom
 import javax.inject.Singleton
@@ -84,6 +85,7 @@ object AppModule {
         val factory = SupportFactory(passphrase)
         return Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(factory)
+            .addMigrations(Migrations.MIGRATION_1_2, Migrations.migration2to3(context.filesDir))
             .build()
     }
 

@@ -37,8 +37,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Videocam
@@ -46,6 +48,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,11 +71,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
+import io.github.avinashverse6.lafdadrive.ui.components.AttachmentFilter
 import io.github.avinashverse6.lafdadrive.ui.components.AttachmentItem
-import io.github.avinashverse6.lafdadrive.ui.components.VoiceRecorderDialog
+import io.github.avinashverse6.lafdadrive.ui.components.countFor
+import io.github.avinashverse6.lafdadrive.ui.components.filterAttachments
+import io.github.avinashverse6.lafdadrive.recording.MicRecordingService
+import io.github.avinashverse6.lafdadrive.ui.export.ExportConfirmDialog
+import io.github.avinashverse6.lafdadrive.ui.export.ExportViewModel
+import io.github.avinashverse6.lafdadrive.recording.RecordingConsent
+import io.github.avinashverse6.lafdadrive.recording.RecordingState
+import io.github.avinashverse6.lafdadrive.recording.startForegroundServiceCompat
+import io.github.avinashverse6.lafdadrive.ui.recording.RecordingConsentDialog
+import io.github.avinashverse6.lafdadrive.ui.recording.RecordingWarningBanner
+import io.github.avinashverse6.lafdadrive.util.AudioMeta
 import io.github.avinashverse6.lafdadrive.util.DateFormat
 import io.github.avinashverse6.lafdadrive.util.Tags
 
@@ -94,6 +109,24 @@ fun LafdaDetailScreen(
     val profiles by viewModel.profiles.collectAsState()
     val allProfiles by viewModel.allProfiles.collectAsState()
     val message by viewModel.message.collectAsState()
+    val context = LocalContext.current
+    val consent = remember(context) { RecordingConsent(context.applicationContext) }
+    val recording by RecordingState.state.collectAsState()
+    var consentAccepted by remember { mutableStateOf(consent.isAccepted()) }
+    val recordPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            context.startForegroundServiceCompat(
+                MicRecordingService.startIntent(context, lafdaId)
+            )
+        } else {
+            viewModel.showMessage("Microphone permission is needed to record.")
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* The service still runs; the notification may be hidden. */ }
     val deleted by viewModel.deleted.collectAsState()
 
     LaunchedEffect(deleted) {
@@ -115,18 +148,38 @@ fun LafdaDetailScreen(
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> uri?.let(viewModel::addFromUri) }
+    val audioPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> uri?.let(viewModel::importAudio) }
 
     var showAddMenu by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
-    var showVoiceDialog by remember { mutableStateOf(false) }
+    val exportViewModel: ExportViewModel = hiltViewModel()
+    val exportState by exportViewModel.uiState.collectAsState()
+    var showExportConfirm by remember { mutableStateOf(false) }
+    val exportDestination = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) exportViewModel.exportTo(uri) }
+
+    var showConsent by remember { mutableStateOf(false) }
+    // One-shot request: set when the user asks to record, consumed by the
+    // effect below after consent exists. Avoids two owners of the flag.
+    var micRequested by remember { mutableStateOf(false) }
     var showPeopleDialog by remember { mutableStateOf(false) }
     var showDeleteLafda by remember { mutableStateOf(false) }
     var pendingDeleteAttachment by remember { mutableStateOf<Attachment?>(null) }
 
+    // Filter chips (item 4): All / Screenshots / Videos / Voice notes /
+    // Call recordings / Links, each with a count.
+    var filter by remember { mutableStateOf(AttachmentFilter.ALL) }
+    val visible = remember(attachments, filter) {
+        filterAttachments(attachments, filter)
+    }
+
     // Date-wise timeline: group by day, newest day first.
-    val grouped = remember(attachments) {
-        attachments.groupBy { DateFormat.dayKey(it.createdAt) }
+    val grouped = remember(visible) {
+        visible.groupBy { DateFormat.dayKey(it.createdAt) }
             .toSortedMap(compareByDescending { it })
     }
 
@@ -140,6 +193,9 @@ fun LafdaDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showExportConfirm = true }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = "Export folders")
+                    }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit Lafda")
                     }
@@ -235,6 +291,33 @@ fun LafdaDetailScreen(
                 }
             }
 
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AttachmentFilter.entries.toList(), key = { it.name }) { entry ->
+                        val count = countFor(attachments, entry)
+                        FilterChip(
+                            selected = filter == entry,
+                            onClick = { filter = entry },
+                            label = { Text("${entry.label} ($count)") }
+                        )
+                    }
+                }
+            }
+
+            if (visible.isEmpty()) {
+                item {
+                    Text(
+                        text = if (attachments.isEmpty()) {
+                            "Nothing attached yet."
+                        } else {
+                            "No ${filter.label.lowercase()} in this Lafda."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             grouped.forEach { (_, dayAttachments) ->
                 item {
                     Text(
@@ -279,11 +362,20 @@ fun LafdaDetailScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Voice note") },
+                            text = { Text("Import audio") },
+                            leadingIcon = { Icon(Icons.Filled.AudioFile, contentDescription = null) },
+                            onClick = {
+                                showAddMenu = false
+                                audioPicker.launch("audio/*")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Record via mic (speakerphone)") },
                             leadingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
                             onClick = {
                                 showAddMenu = false
-                                showVoiceDialog = true
+                                micRequested = true
+                                if (!consentAccepted) showConsent = true
                             }
                         )
                         DropdownMenuItem(
@@ -309,6 +401,93 @@ fun LafdaDetailScreen(
         }
     }
 
+    if (showExportConfirm) {
+        ExportConfirmDialog(
+            onConfirm = {
+                showExportConfirm = false
+                exportDestination.launch(null)
+            },
+            onDismiss = { showExportConfirm = false }
+        )
+    }
+
+    LaunchedEffect(exportState.message) {
+        val text = exportState.message
+        if (text != null) {
+            snackbarHostState.showSnackbar(text)
+            exportViewModel.consumeMessage()
+        }
+    }
+
+    if (showConsent) {
+        RecordingConsentDialog(
+            onAccept = {
+                consent.accept()
+                consentAccepted = true
+                showConsent = false
+            },
+            onDecline = {
+                micRequested = false
+                showConsent = false
+            }
+        )
+    }
+
+    // When a recording finishes, the service leaves the finished file in
+    // RecordingState. Save it once (guarded by lastSavedRecording) so the
+    // timeline gets the attachment without the user hunting for it.
+    var lastSavedRecording by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(recording.active, recording.file) {
+        val finished = recording.file
+        if (!recording.active && finished != null && lastSavedRecording != finished.absolutePath) {
+            lastSavedRecording = finished.absolutePath
+            viewModel.addRecordedAudio(finished)
+            RecordingState.clear()
+        }
+    }
+
+    // Only one place starts a recording: consent must exist, then the
+    // microphone permission is requested, then the service starts.
+    LaunchedEffect(micRequested, consentAccepted, showConsent) {
+        if (micRequested && consentAccepted && !showConsent) {
+            micRequested = false
+            notificationPermission.launch("android.permission.POST_NOTIFICATIONS")
+            recordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    if (recording.active) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Recording via mic") },
+            text = {
+                Column {
+                    Text("Elapsed: ${AudioMeta.format(recording.elapsedMs)}")
+                    RecordingWarningBanner()
+                    Text(
+                        "Speakerphone capture only. Quality is not guaranteed and " +
+                            "call audio itself is not captured.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.startForegroundServiceCompat(
+                        MicRecordingService.stopIntent(context)
+                    )
+                }) { Text("Stop & save") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    context.startForegroundServiceCompat(
+                        MicRecordingService.cancelIntent(context)
+                    )
+                }) { Text("Discard") }
+            }
+        )
+    }
+
     if (showLinkDialog) {
         LinkDialog(
             onDismiss = { showLinkDialog = false },
@@ -326,17 +505,6 @@ fun LafdaDetailScreen(
                 viewModel.addNote(text)
                 showNoteDialog = false
             }
-        )
-    }
-
-    if (showVoiceDialog) {
-        VoiceRecorderDialog(
-            newFile = viewModel::newVoiceFile,
-            onSaved = { file ->
-                viewModel.addVoice(file)
-                showVoiceDialog = false
-            },
-            onDismiss = { showVoiceDialog = false }
         )
     }
 

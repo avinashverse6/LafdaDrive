@@ -22,8 +22,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
 import io.github.avinashverse6.lafdadrive.data.local.entity.Lafda
 import io.github.avinashverse6.lafdadrive.data.local.entity.Profile
+import io.github.avinashverse6.lafdadrive.data.repository.AttachmentRepository
 import io.github.avinashverse6.lafdadrive.data.repository.ProfileRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +38,8 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val attachmentRepository: AttachmentRepository
 ) : ViewModel() {
 
     val profileId: Long = savedStateHandle.get<Long>("id") ?: 0L
@@ -47,8 +50,18 @@ class ProfileDetailViewModel @Inject constructor(
     val lafdass: StateFlow<List<Lafda>> = profileRepository.observeLafdassForProfile(profileId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Audio attached directly to this person (imported call recordings). */
+    val audio: StateFlow<List<Attachment>> =
+        attachmentRepository.observeForProfile(profileId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _deleted = MutableStateFlow(false)
     val deleted: StateFlow<Boolean> = _deleted.asStateFlow()
+
+    /** Removes an imported recording attached to this person. */
+    fun deleteAudio(attachment: Attachment) {
+        viewModelScope.launch { attachmentRepository.delete(attachment) }
+    }
 
     fun deleteProfile() {
         viewModelScope.launch {

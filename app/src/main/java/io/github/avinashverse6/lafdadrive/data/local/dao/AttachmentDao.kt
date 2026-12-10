@@ -39,6 +39,23 @@ interface AttachmentDao {
     @Query("SELECT * FROM attachments WHERE sha256 = :sha256 LIMIT 1")
     suspend fun findBySha256(sha256: String): Attachment?
 
+    /** Audio (and any file) attached to a person rather than a Lafda. */
+    @Query("SELECT * FROM attachments WHERE profileId = :profileId ORDER BY createdAt DESC")
+    fun observeForProfile(profileId: Long): Flow<List<Attachment>>
+
+    @Query("SELECT * FROM attachments WHERE profileId = :profileId")
+    suspend fun getForProfile(profileId: Long): List<Attachment>
+
+    /**
+     * Import bookkeeping: every SHA-256 already stored, used to hide
+     * audio files the importer has brought in before.
+     */
+    @Query("SELECT sha256 FROM attachments WHERE sha256 != ''")
+    suspend fun allSha256(): List<String>
+
+    @Query("DELETE FROM attachments WHERE profileId = :profileId")
+    suspend fun deleteForProfile(profileId: Long)
+
     @Query("SELECT COUNT(*) FROM attachments WHERE lafdaId = :lafdaId")
     suspend fun countForLafda(lafdaId: Long): Int
 
@@ -50,4 +67,8 @@ interface AttachmentDao {
 
     @Query("DELETE FROM attachments WHERE lafdaId = :lafdaId")
     suspend fun deleteForLafda(lafdaId: Long)
+
+    /** Rewrites one stored path after its owner's folder was renamed. */
+    @Query("UPDATE attachments SET filePath = :newPath WHERE filePath = :oldPath")
+    suspend fun updateFilePath(oldPath: String, newPath: String)
 }

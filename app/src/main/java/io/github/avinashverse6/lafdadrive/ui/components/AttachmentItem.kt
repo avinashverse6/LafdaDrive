@@ -50,10 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
 import io.github.avinashverse6.lafdadrive.data.local.entity.AttachmentType
+import io.github.avinashverse6.lafdadrive.util.AudioMeta
 import io.github.avinashverse6.lafdadrive.util.rememberSampledBitmap
 
 /**
@@ -111,8 +113,14 @@ fun AttachmentItem(
                         )
                     }
                 }
-                AttachmentType.VOICE -> {
-                    attachment.filePath?.let { VoicePlayer(path = it) }
+                AttachmentType.VOICE, AttachmentType.CALL_RECORDING -> {
+                    attachment.filePath?.let { path ->
+                        VoicePlayer(
+                            path = path,
+                            displayName = attachment.displayName,
+                            durationMs = attachment.durationMs
+                        )
+                    }
                 }
                 AttachmentType.LINK -> {
                     val context = LocalContext.current
@@ -153,7 +161,7 @@ fun AttachmentItem(
 }
 
 @Composable
-private fun VoicePlayer(path: String) {
+private fun VoicePlayer(path: String, displayName: String?, durationMs: Long) {
     var playing by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
 
@@ -200,17 +208,28 @@ private fun VoicePlayer(path: String) {
                 contentDescription = if (playing) "Pause voice note" else "Play voice note"
             )
         }
-        Text(
-            text = "Voice note",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column {
+            Text(
+                text = displayName ?: "Voice note",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (durationMs > 0) {
+                Text(
+                    text = AudioMeta.format(durationMs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
 private fun typeLabel(type: AttachmentType): String = when (type) {
     AttachmentType.SCREENSHOT -> "Screenshot"
-    AttachmentType.VOICE -> "Voice note"
+    AttachmentType.VOICE -> "Audio"
+    AttachmentType.CALL_RECORDING -> "Call recording"
     AttachmentType.VIDEO -> "Video"
     AttachmentType.LINK -> "Link"
     AttachmentType.NOTE -> "Note"

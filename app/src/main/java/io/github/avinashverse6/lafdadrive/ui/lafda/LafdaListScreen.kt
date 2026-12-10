@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
@@ -65,6 +66,7 @@ fun LafdaListScreen(
     onLafdaClick: (Long) -> Unit,
     onAddLafda: () -> Unit,
     onProfilesClick: () -> Unit,
+    onImportRecordingsClick: () -> Unit,
     onLockClick: () -> Unit,
     onPinSetupClick: () -> Unit,
     viewModel: LafdaListViewModel = hiltViewModel()
@@ -81,6 +83,9 @@ fun LafdaListScreen(
                 actions = {
                     IconButton(onClick = onProfilesClick) {
                         Icon(Icons.Filled.People, contentDescription = "Profiles")
+                    }
+                    IconButton(onClick = onImportRecordingsClick) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = "Import call recordings")
                     }
                     IconButton(onClick = onPinSetupClick) {
                         Icon(Icons.Filled.Key, contentDescription = "Set PIN")

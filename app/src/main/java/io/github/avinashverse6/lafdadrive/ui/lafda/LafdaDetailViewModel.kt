@@ -32,6 +32,7 @@ import io.github.avinashverse6.lafdadrive.data.repository.AddResult
 import io.github.avinashverse6.lafdadrive.data.repository.AttachmentRepository
 import io.github.avinashverse6.lafdadrive.data.repository.LafdaRepository
 import io.github.avinashverse6.lafdadrive.data.repository.ProfileRepository
+import io.github.avinashverse6.lafdadrive.data.storage.StorageOwner
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,10 +76,22 @@ class LafdaDetailViewModel @Inject constructor(
         _message.value = null
     }
 
+    /** Shows a transient message in the detail screen's snackbar. */
+    fun showMessage(text: String) {
+        _message.value = text
+    }
+
+    /**
+     * The owner drives where files are filed; the title is cosmetic and
+     * may change without anything moving.
+     */
+    private fun owner(): StorageOwner =
+        StorageOwner.Lafda(lafdaId, lafda.value?.title.orEmpty())
+
     fun addFromUri(uri: Uri) {
         viewModelScope.launch {
             val mimeType = context.contentResolver.getType(uri)
-            when (attachmentRepository.addFromUri(lafdaId, uri, mimeType)) {
+            when (attachmentRepository.addFromUri(owner(), uri, mimeType)) {
                 is AddResult.Added -> _message.value = "Attachment added"
                 AddResult.Duplicate -> _message.value = "Duplicate skipped (same SHA-256)"
             }
@@ -87,28 +100,38 @@ class LafdaDetailViewModel @Inject constructor(
 
     fun addLink(url: String, caption: String) {
         viewModelScope.launch {
-            attachmentRepository.addLink(lafdaId, url.trim(), caption.trim())
+            attachmentRepository.addLink(owner(), url.trim(), caption.trim())
             _message.value = "Link added"
         }
     }
 
     fun addNote(text: String) {
         viewModelScope.launch {
-            attachmentRepository.addNote(lafdaId, text.trim())
+            attachmentRepository.addNote(owner(), text.trim())
             _message.value = "Note added"
         }
     }
 
-    fun addVoice(file: File) {
+    /** Saves a mic capture made by MicRecordingService. */
+    fun addRecordedAudio(file: File) {
         viewModelScope.launch {
-            when (attachmentRepository.addVoiceNote(lafdaId, file)) {
-                is AddResult.Added -> _message.value = "Voice note added"
+            when (attachmentRepository.addRecordedAudio(owner(), file)) {
+                is AddResult.Added -> _message.value = "Mic recording saved"
                 AddResult.Duplicate -> _message.value = "Duplicate skipped (same SHA-256)"
             }
         }
     }
 
-    fun newVoiceFile(): File = attachmentRepository.newVoiceFile()
+    /** Imports an audio file with the system file picker (not a call). */
+    fun importAudio(uri: Uri) {
+        viewModelScope.launch {
+            val mimeType = context.contentResolver.getType(uri)
+            when (attachmentRepository.addFromUri(owner(), uri, mimeType)) {
+                is AddResult.Added -> _message.value = "Audio imported"
+                AddResult.Duplicate -> _message.value = "Duplicate skipped (same SHA-256)"
+            }
+        }
+    }
 
     fun deleteAttachment(attachment: Attachment) {
         viewModelScope.launch {
