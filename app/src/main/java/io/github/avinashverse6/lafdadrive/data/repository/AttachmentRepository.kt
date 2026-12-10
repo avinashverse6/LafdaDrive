@@ -198,6 +198,4 @@ class AttachmentRepository @Inject constructor(
         withContext(Dispatchers.IO) { fileStore.delete(attachment.filePath) }
         attachmentDao.delete(attachment)
     }
-
-    fun newVoiceFile(): File = fileStore.newVoiceFile()
 }

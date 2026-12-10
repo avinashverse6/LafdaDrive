@@ -61,8 +61,6 @@ class FileStore @Inject constructor(
     fun sha256Of(file: File): String =
         FileInputStream(file).use { Hashing.sha256Hex(it) }
 
-    fun newVoiceFile(): File = File(attachmentsDir(), "${UUID.randomUUID()}.m4a")
-
     fun delete(filePath: String?) {
         if (!filePath.isNullOrBlank()) {
             runCatching { File(filePath).delete() }
