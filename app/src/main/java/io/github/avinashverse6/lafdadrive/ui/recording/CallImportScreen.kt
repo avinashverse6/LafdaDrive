@@ -90,6 +90,8 @@ fun CallImportScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTargetPicker by remember { mutableStateOf(false) }
+    // A picked file waiting for the user to choose where it should go.
+    var pendingPick by remember { mutableStateOf<android.net.Uri?>(null) }
 
     LaunchedEffect(state.message) {
         val text = state.message
@@ -109,7 +111,12 @@ fun CallImportScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            if (state.target == null) showTargetPicker = true else viewModel.importPicked(uri)
+            if (state.target == null) {
+                pendingPick = uri
+                showTargetPicker = true
+            } else {
+                viewModel.importPicked(uri)
+            }
         }
     }
 
@@ -346,6 +353,11 @@ fun CallImportScreen(
             onPick = { target ->
                 viewModel.onSelectTarget(target)
                 showTargetPicker = false
+                // If the pick happened before a target existed, import now.
+                pendingPick?.let { uri ->
+                    pendingPick = null
+                    viewModel.importPickedAfterTarget(uri, target)
+                }
             }
         )
     }

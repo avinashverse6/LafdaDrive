@@ -272,11 +272,21 @@ class CallImportViewModel @Inject constructor(
 
     /** Attaches an audio file picked from anywhere via the system picker. */
     fun importPicked(uri: Uri) {
-        val state = _uiState.value
-        val target = state.target ?: run {
-            _uiState.value = state.copy(message = "Pick a Lafda or a Profile first.")
+        val target = _uiState.value.target ?: run {
+            _uiState.value = _uiState.value.copy(
+                message = "Pick a Lafda or a Profile first."
+            )
             return
         }
+        importPickedAfterTarget(uri, target)
+    }
+
+    /**
+     * Imports a file that was picked before a target existed: the caller
+     * has just chosen [target], so no second pick is needed.
+     */
+    fun importPickedAfterTarget(uri: Uri, target: ImportTarget) {
+        _uiState.value = _uiState.value.copy(target = target)
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(importing = true, message = null)
             val mimeType = context.contentResolver.getType(uri) ?: "audio/mpeg"
