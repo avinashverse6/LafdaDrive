@@ -18,6 +18,7 @@
 
 package io.github.avinashverse6.lafdadrive.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -62,7 +63,12 @@ data class Attachment(
     val profileId: Long? = null,
     /** Original file name, kept for imported audio (e.g. "Call_2026-01-04.m4a"). */
     val displayName: String? = null,
-    /** Audio length in milliseconds; 0 when unknown or not audio. */
+    /**
+     * Audio length in milliseconds; 0 when unknown or not audio.
+     * The SQL default must match MIGRATION_1_2 exactly, otherwise Room's
+     * schema validation rejects the upgraded database.
+     */
+    @ColumnInfo(defaultValue = "0")
     val durationMs: Long = 0,
     val createdAt: Long = System.currentTimeMillis()
 )
