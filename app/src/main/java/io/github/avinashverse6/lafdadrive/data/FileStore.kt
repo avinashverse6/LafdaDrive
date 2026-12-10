@@ -77,7 +77,17 @@ class FileStore @Inject constructor(
         "video/mp4" -> "mp4"
         "video/webm" -> "webm"
         "video/quicktime" -> "mov"
-        "audio/mp4", "audio/mpeg" -> "m4a"
+        // Audio: keep the real container so MediaPlayer can play it back.
+        "audio/mp4", "audio/aac", "audio/x-m4a", "audio/m4a" -> "m4a"
+        "audio/mpeg", "audio/mp3" -> "mp3"
+        "audio/ogg", "audio/opus" -> "ogg"
+        "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+        "audio/amr" -> "amr"
+        "audio/3gpp" -> "3gp"
+        "audio/flac", "audio/x-flac" -> "flac"
         else -> "bin"
     }
+
+    /** True when [mimeType] is audio (used to route shared/picked content). */
+    fun isAudio(mimeType: String?): Boolean = mimeType?.startsWith("audio/") == true
 }

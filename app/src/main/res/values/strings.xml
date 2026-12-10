@@ -3,4 +3,10 @@
 <resources>
     <string name="app_name">LafdaDrive</string>
     <string name="share_target_label">Add to LafdaDrive</string>
+
+    <!-- Optional mic recording foreground service -->
+    <string name="mic_channel_name">Mic recording</string>
+    <string name="mic_channel_description">Shown while LafdaDrive is recording through the microphone.</string>
+    <string name="mic_service_label">LafdaDrive mic recording</string>
+    <string name="mic_service_description">Records speakerphone audio into a private voice note.</string>
 </resources>

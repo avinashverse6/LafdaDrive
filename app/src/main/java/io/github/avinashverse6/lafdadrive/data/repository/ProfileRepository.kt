@@ -19,6 +19,7 @@
 package io.github.avinashverse6.lafdadrive.data.repository
 
 import io.github.avinashverse6.lafdadrive.data.FileStore
+import io.github.avinashverse6.lafdadrive.data.local.dao.AttachmentDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.CrossRefDao
 import io.github.avinashverse6.lafdadrive.data.local.dao.ProfileDao
 import io.github.avinashverse6.lafdadrive.data.local.entity.Lafda
@@ -33,6 +34,7 @@ import javax.inject.Singleton
 class ProfileRepository @Inject constructor(
     private val profileDao: ProfileDao,
     private val crossRefDao: CrossRefDao,
+    private val attachmentDao: AttachmentDao,
     private val fileStore: FileStore
 ) {
 
@@ -49,9 +51,16 @@ class ProfileRepository @Inject constructor(
 
     suspend fun update(profile: Profile) = profileDao.update(profile)
 
-    /** Deletes the profile, its photo file and all of its links. */
+    /**
+     * Deletes the profile, its photo, any audio attached to it and all
+     * of its Lafda links.
+     */
     suspend fun delete(profile: Profile) {
-        withContext(Dispatchers.IO) { fileStore.delete(profile.photoPath) }
+        withContext(Dispatchers.IO) {
+            fileStore.delete(profile.photoPath)
+            attachmentDao.getForProfile(profile.id).forEach { fileStore.delete(it.filePath) }
+        }
+        attachmentDao.deleteForProfile(profile.id)
         crossRefDao.deleteForProfile(profile.id)
         profileDao.delete(profile)
     }

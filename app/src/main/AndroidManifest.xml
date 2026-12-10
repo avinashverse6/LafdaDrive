@@ -8,8 +8,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- In-app voice note recording -->
+    <!-- Audio import from a picked file and the optional mic recorder.
+         Deliberately NO READ_PHONE_STATE, READ_CALL_LOG, or any
+         Accessibility service: call recordings are imported from a
+         folder the user grants once via the Storage Access Framework. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Optional speakerphone capture runs as a foreground service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Biometric unlock (normal permission, no runtime prompt needed) -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -48,6 +56,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
             <intent-filter
@@ -56,7 +65,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
+
+        <!-- Optional "record via mic (speakerphone)": foreground service
+             with a visible ongoing notification, microphone type only. -->
+        <service
+            android:name=".recording.MicRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:label="@string/mic_service_label" />
     </application>
 </manifest>

@@ -23,6 +23,7 @@ import io.github.avinashverse6.lafdadrive.data.FileStore
 import io.github.avinashverse6.lafdadrive.data.local.dao.AttachmentDao
 import io.github.avinashverse6.lafdadrive.data.local.entity.Attachment
 import io.github.avinashverse6.lafdadrive.data.local.entity.AttachmentType
+import io.github.avinashverse6.lafdadrive.util.AudioMeta
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,29 +53,79 @@ class AttachmentRepository @Inject constructor(
     fun observeForLafda(lafdaId: Long): Flow<List<Attachment>> =
         attachmentDao.observeForLafda(lafdaId)
 
-    /** Adds an image (SCREENSHOT) or video (VIDEO) picked/shared via [uri]. */
+    /** Audio attached directly to a person (imported call recordings). */
+    fun observeForProfile(profileId: Long): Flow<List<Attachment>> =
+        attachmentDao.observeForProfile(profileId)
+
+    /** SHA-256 digests already stored, used to hide already-imported audio. */
+    suspend fun importedSha256(): Set<String> =
+        withContext(Dispatchers.IO) { attachmentDao.allSha256().toSet() }
+
+    /** Adds an image (SCREENSHOT), video (VIDEO) or audio (VOICE) picked/shared via [uri]. */
     suspend fun addFromUri(
         lafdaId: Long,
         uri: Uri,
         mimeType: String?,
-        caption: String = ""
+        caption: String = "",
+        displayName: String? = null
+    ): AddResult = addFileInternal(
+        lafdaId = lafdaId,
+        profileId = null,
+        uri = uri,
+        mimeType = mimeType,
+        type = typeForMime(mimeType),
+        caption = caption,
+        displayName = displayName
+    )
+
+    /**
+     * Attaches an audio file that came from the dialer's recordings
+     * folder to a person instead of a Lafda.
+     */
+    suspend fun addAudioToProfile(
+        profileId: Long,
+        uri: Uri,
+        mimeType: String?,
+        displayName: String? = null
+    ): AddResult = addFileInternal(
+        lafdaId = 0L,
+        profileId = profileId,
+        uri = uri,
+        mimeType = mimeType,
+        type = AttachmentType.VOICE,
+        caption = displayName?.let { "Imported: $it" }.orEmpty(),
+        displayName = displayName
+    )
+
+    private fun typeForMime(mimeType: String?): AttachmentType = when {
+        mimeType?.startsWith("video/") == true -> AttachmentType.VIDEO
+        mimeType?.startsWith("audio/") == true -> AttachmentType.VOICE
+        else -> AttachmentType.SCREENSHOT
+    }
+
+    private suspend fun addFileInternal(
+        lafdaId: Long,
+        profileId: Long?,
+        uri: Uri,
+        mimeType: String?,
+        type: AttachmentType,
+        caption: String,
+        displayName: String?
     ): AddResult {
-        val type = if (mimeType?.startsWith("video/") == true) {
-            AttachmentType.VIDEO
-        } else {
-            AttachmentType.SCREENSHOT
-        }
+        val extension = fileStore.extensionForMime(mimeType)
         // Copying from the content resolver and hashing are blocking IO;
         // always keep them off the main thread.
         val (file, sha256) = withContext(Dispatchers.IO) {
-            fileStore.copyUriToAttachments(
-                uri = uri,
-                extension = fileStore.extensionForMime(mimeType)
-            )
+            fileStore.copyUriToAttachments(uri = uri, extension = extension)
         }
         if (sha256.isNotEmpty() && attachmentDao.findBySha256(sha256) != null) {
             withContext(Dispatchers.IO) { fileStore.delete(file.absolutePath) }
             return AddResult.Duplicate
+        }
+        val durationMs = if (type == AttachmentType.VOICE) {
+            withContext(Dispatchers.IO) { AudioMeta.durationMs(file) }
+        } else {
+            0L
         }
         val attachment = Attachment(
             lafdaId = lafdaId,
@@ -83,14 +134,20 @@ class AttachmentRepository @Inject constructor(
             caption = caption,
             sha256 = sha256,
             mimeType = mimeType,
-            sizeBytes = file.length()
+            sizeBytes = file.length(),
+            profileId = profileId,
+            displayName = displayName,
+            durationMs = durationMs
         )
         val id = attachmentDao.insert(attachment)
         return AddResult.Added(attachment.copy(id = id))
     }
 
-    /** Adds an already-recorded voice note file (see VoiceRecorderDialog). */
-    suspend fun addVoiceNote(
+    /**
+     * Adds a file recorded by the optional mic service
+     * (see MicRecordingService). Same copy/hash/dedupe path as imports.
+     */
+    suspend fun addRecordedAudio(
         lafdaId: Long,
         recordedFile: File,
         caption: String = ""
@@ -100,6 +157,7 @@ class AttachmentRepository @Inject constructor(
             withContext(Dispatchers.IO) { fileStore.delete(recordedFile.absolutePath) }
             return AddResult.Duplicate
         }
+        val durationMs = withContext(Dispatchers.IO) { AudioMeta.durationMs(recordedFile) }
         val attachment = Attachment(
             lafdaId = lafdaId,
             type = AttachmentType.VOICE,
@@ -107,7 +165,9 @@ class AttachmentRepository @Inject constructor(
             caption = caption,
             sha256 = sha256,
             mimeType = "audio/mp4",
-            sizeBytes = recordedFile.length()
+            sizeBytes = recordedFile.length(),
+            displayName = recordedFile.name,
+            durationMs = durationMs
         )
         val id = attachmentDao.insert(attachment)
         return AddResult.Added(attachment.copy(id = id))

@@ -22,7 +22,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
 import androidx.room.Room
+import androidx.room.migration.Migration
 import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.security.crypto.MasterKey
 import dagger.Module
 import dagger.Provides
@@ -84,7 +86,26 @@ object AppModule {
         val factory = SupportFactory(passphrase)
         return Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(factory)
+            .addMigrations(MIGRATION_1_2)
             .build()
+    }
+
+    /**
+     * v1 -> v2: audio import. Attachments gained a nullable
+     * [Attachment.profileId] (so audio can belong to a person instead of
+     * a Lafda), the original file name and the audio duration.
+     * Existing rows keep working: profileId NULL means Lafda-scoped.
+     */
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE attachments ADD COLUMN profileId INTEGER")
+            db.execSQL("ALTER TABLE attachments ADD COLUMN displayName TEXT")
+            db.execSQL("ALTER TABLE attachments ADD COLUMN durationMs INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_attachments_profileId " +
+                    "ON attachments (profileId)"
+            )
+        }
     }
 
     private fun getOrCreatePassphrase(prefs: SharedPreferences): ByteArray {

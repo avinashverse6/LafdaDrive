@@ -21,6 +21,7 @@ sqlcipher = "4.5.4"
 securityCrypto = "1.1.0"
 biometric = "1.1.0"
 coroutines = "1.8.1"
+documentFile = "1.0.1"
 
 junit = "4.13.2"
 
@@ -38,6 +39,8 @@ androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
+# DocumentFile lets the audio importer walk a SAF tree the user granted once.
+androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentFile" }
 
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigationCompose" }

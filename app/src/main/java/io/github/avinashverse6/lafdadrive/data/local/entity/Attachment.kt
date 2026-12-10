@@ -38,10 +38,14 @@ enum class AttachmentType {
  * [filePath] inside private app storage and a [sha256] hex digest
  * computed when the file was added; the digest is used to detect
  * duplicates. LINK and NOTE have no file and an empty [sha256].
+ *
+ * An attachment normally belongs to a [lafdaId]. Imported audio can
+ * instead be attached to a person ([profileId]), in which case
+ * [lafdaId] is 0 and the attachment is profile-scoped.
  */
 @Entity(
     tableName = "attachments",
-    indices = [Index("lafdaId"), Index("sha256")]
+    indices = [Index("lafdaId"), Index("sha256"), Index("profileId")]
 )
 data class Attachment(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -54,5 +58,11 @@ data class Attachment(
     val noteText: String? = null,
     val mimeType: String? = null,
     val sizeBytes: Long = 0,
+    /** Set only when the attachment is attached to a Profile instead of a Lafda. */
+    val profileId: Long? = null,
+    /** Original file name, kept for imported audio (e.g. "Call_2026-01-04.m4a"). */
+    val displayName: String? = null,
+    /** Audio length in milliseconds; 0 when unknown or not audio. */
+    val durationMs: Long = 0,
     val createdAt: Long = System.currentTimeMillis()
 )

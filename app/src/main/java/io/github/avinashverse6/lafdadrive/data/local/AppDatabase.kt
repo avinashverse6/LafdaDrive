@@ -42,7 +42,7 @@ import io.github.avinashverse6.lafdadrive.data.local.entity.ProfileLafdaCrossRef
         Attachment::class,
         ProfileLafdaCrossRef::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
