@@ -104,7 +104,9 @@ files/profiles/<profileId>_<safe-name>/
 - Folders are created automatically on first use.
 - The **id is what identifies** a folder; the title is cosmetic. Renaming
   a Lafda or Profile renames the folder in place (matched by the `id_`
-  prefix), and nothing drops out of the database if that rename fails.
+  prefix) and rewrites the stored paths of its attachments in the same
+  step, so nothing is orphaned. If the rename itself fails, both the
+  folder and the stored paths are left untouched.
 - Titles are sanitised to `[a-z0-9-_]`, which removes `/`, `\`, `..` and
   control characters, so a crafted title cannot escape the storage root.
 - Every new attachment - picker, share sheet, call-recording import and
