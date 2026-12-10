@@ -33,11 +33,28 @@ jobs:
             tail -25 build.log
             exit $status
           fi
+      - name: Unit tests
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest --console=plain > test.log 2>&1
+          status=$?
+          grep -E "^e: |error:|FAILED|tests completed" test.log \
+            | head -40 \
+            | sed 's/\r//' \
+            | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+          if [ $status -ne 0 ]; then
+            tail -25 test.log
+            exit $status
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: build-log
-          path: build.log
+          path: |
+            build.log
+            test.log
       - uses: actions/upload-artifact@v4
         with:
           name: LafdaDrive-debug-apk
